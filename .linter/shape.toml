@@ -1,0 +1,7 @@
+namespace = "org.peer-network.elements-oracle.linter.shape"
+version = [1, 0, 0]
+
+universe = "tracked-exclusive"
+ignore = [
+  { name = "build", pattern = '%s"target/" *VCHAR' },
+]

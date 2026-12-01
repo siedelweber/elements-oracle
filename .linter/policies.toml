@@ -1,0 +1,18 @@
+namespace = "org.peer-network.elements-oracle.linter.policies"
+version = [1, 0, 0]
+
+policies = [
+  { owner = "ELEMENTSORACLE", policy = "labels.citations-import-form" },
+  { owner = "ELEMENTSORACLE", policy = "labels.citations-imported-resolve" },
+  { owner = "ELEMENTSORACLE", policy = "labels.citations-layer-conform" },
+  { owner = "ELEMENTSORACLE", policy = "labels.citations-local-resolve" },
+  { owner = "ELEMENTSORACLE", policy = "labels.generated-regions-conform" },
+  { owner = "ELEMENTSORACLE", policy = "labels.heads-conform" },
+  { owner = "ELEMENTSORACLE", policy = "labels.mints-kind-conform" },
+  { owner = "ELEMENTSORACLE", policy = "labels.mints-unique" },
+  { owner = "ELEMENTSORACLE", policy = "labels.mints-well-formed" },
+  { owner = "ELEMENTSORACLE", policy = "labels.outlines-conform" },
+  { owner = "ELEMENTSORACLE", policy = "owners.reach-conform" },
+  { owner = "ELEMENTSORACLE", policy = "owners.crate-names-conform" },
+  { owner = "ELEMENTSORACLE", policy = "profile.tests-conform" },
+]

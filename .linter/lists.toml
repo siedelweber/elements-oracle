@@ -1,0 +1,41 @@
+namespace = "class.linter.lists"
+version = [1, 0, 0]
+
+[ELEMENTSORACLE."labels.citations-import-form"]
+allowances = []
+
+[ELEMENTSORACLE."labels.citations-imported-resolve"]
+allowances = []
+
+[ELEMENTSORACLE."labels.citations-layer-conform"]
+allowances = []
+
+[ELEMENTSORACLE."labels.citations-local-resolve"]
+allowances = []
+
+[ELEMENTSORACLE."labels.generated-regions-conform"]
+allowances = []
+
+[ELEMENTSORACLE."labels.heads-conform"]
+allowances = []
+
+[ELEMENTSORACLE."labels.mints-kind-conform"]
+allowances = []
+
+[ELEMENTSORACLE."labels.mints-unique"]
+allowances = []
+
+[ELEMENTSORACLE."labels.mints-well-formed"]
+allowances = []
+
+[ELEMENTSORACLE."labels.outlines-conform"]
+allowances = []
+
+[ELEMENTSORACLE."owners.reach-conform"]
+allowances = []
+
+[ELEMENTSORACLE."owners.crate-names-conform"]
+allowances = []
+
+[ELEMENTSORACLE."profile.tests-conform"]
+allowances = []

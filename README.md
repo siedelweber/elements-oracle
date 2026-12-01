@@ -1,0 +1,43 @@
+# Elements Oracle · `guide:practice:overview`
+
+**Goal (An answer with its reasons)** · `goal:practice:answer-with-reasons` Elements Oracle is a planned set of Rust libraries for establishing what an oracle says on an Elements chain and reading the documents that publish it. The aim is an answer whose evidence, interpretation and limits can be examined separately; the distinction in (`expl:practice:two-questions`) gives that aim its shape.
+
+**Fact (Present state)** · `fact:practice:present-state` This repository contains its documentary foundation, licences and label-checking declarations. No oracle library or development-chain service has been built or released here. The package names in (`proposal:practice:crate-plan`) describe intended responsibilities, not available APIs.
+
+## Two questions · `sec:practice:two-questions`
+
+**Scenario (A published answer)** · `scenario:practice:published-answer` Suppose a publication gives a token's burned amount and declared keys. Its documents may agree with one another while their connection to a particular chain remains unestablished. Reading those documents and establishing that connection answer the different questions in (`expl:practice:two-questions`).
+
+**Explanation (Evaluation and reading)** · `expl:practice:two-questions` Evaluation reads chain evidence under the oracle contract to derive commitments, burned amounts and declared keys (`[ROOT-spec:oracle:contract]`). It relies on (`assum:practice:evaluation-basis`). Reading folds the published documents and compares supplied epoch values with them (`[ROOT-spec:oracle:concept]`). Those comparisons verify neither the chain nor the epoch's calculation, as (`scenario:practice:published-answer`) illustrates. The responsibilities are separated in (`proposal:practice:crate-plan`).
+
+**Assumption (The evaluator's basis)** · `assum:practice:evaluation-basis` Evaluation assumes a valid chain, its declared configuration, isolated token issuance and an enforced covenant, as specified by the selected contract (`[ROOT-rule:oracle:contract-parameters]`). Decoding a daemon's bytes or finding that a publication agrees with itself establishes none of these. That limits the offer in (`cav:practice:repository-boundary`).
+
+**Proposal (Five responsibilities)** · `proposal:practice:crate-plan` The five planned oracle libraries separate the work of (`expl:practice:two-questions`) as shown in (`tab:practice:oracle-crates`). Their source concept is not yet published in this repository; its definitions and citations belong in the concept set required by (`rule:practice:development-order`).
+
+**Table (Planned oracle crates)** · `tab:practice:oracle-crates`
+
+|Planned crate|Responsibility|
+|-------------|--------------|
+|oracle-reading-types|Publication values, documents and their names|
+|oracle-reading|Pure document fold, preparation and comparisons|
+|elements-witness-types|Native chain evidence values and read-port operands|
+|elements-oracle|Evaluation kernel, branch state and the driver that obtains and retains evidence-based results|
+|elements-operations|Bounded exchanges with an Elements daemon and custody of its access credential|
+
+## The surrounding system · `sec:practice:surroundings`
+
+**Setting (Consumer and chain)** · `setup:practice:dependencies-and-consumer` Elements chains are the subject of evaluation, and an Elements daemon is the planned source of native evidence. The intended consumer, peer-network-rs, would connect these libraries to its epoch values, application and storage. Its contract and reading supply the meanings in (`expl:practice:two-questions`); its label export identifies their defining places (`fact:practice:imported-registry`). No dependency manifest or integration exists here yet.
+
+**Decision (Development chains)** · `dec:practice:development-chain` This repository will operate standing and fresh development chains for integration. People may connect and ask for test assets; there is no promise that a chain is available. The concept belongs here and covers block production, supply and grants, with keys in the consumer's wallet and durable state through its storage interface (`setup:practice:dependencies-and-consumer`). The planned devnet-types and devnet crates carry that domain; elements-operations gains separate construction and write capabilities. Their definitions belong in the concept set (`rule:practice:development-order`), with the assurance limit in (`cav:practice:repository-boundary`).
+
+**Caveat (Scope of the offer)** · `cav:practice:repository-boundary` The libraries are not a wallet or a database service, and the planned chain operation is no audit of the Elements daemon or promise of production assurance. A development-chain result remains subject to its stated basis, just as the evaluator's result does under (`assum:practice:evaluation-basis`).
+
+## How it grows · `sec:practice:growth`
+
+**Outlook (From meaning to implementation)** · `outlook:practice:development-order` All domains grow through concepts, designs and guides (`rule:practice:development-order`). Completion means more than files existing (`crit:practice:finished-set`). Document homes and the open code layout are in (`fact:practice:document-homes`) and (`open:practice:code-home`). These two documents introduce that work; they finish none of its stages.
+
+**Note (Changing this repository)** · `rem:practice:contributing-route` [CONTRIBUTING.md](CONTRIBUTING.md) explains how to change the work while keeping its reasons visible (`guide:practice:contributing`). The insight in [AGENTS.md](AGENTS.md), that choosing a statement's kind is part of understanding it, applies to this prose as much as to the domain documents (`intuit:foundation:kind-is-the-thinking`).
+
+**Fact (Licences)** · `fact:practice:licences` First-party code is licensed under AGPL-3.0-only in [LICENSE-CODE](LICENSE-CODE). First-party documentation is dedicated under CC0-1.0 in [LICENSE-DOCS](LICENSE-DOCS).
+
+**Credit (Imported documentation)** · `credit:practice:import-origin` The label export described in (`fact:practice:imported-registry`) comes from peer-network-rs's CC0 documentation. The first-party scope of (`fact:practice:licences`) does not turn imported text into this repository's authorship.

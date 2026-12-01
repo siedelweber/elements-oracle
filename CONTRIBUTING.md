@@ -1,0 +1,196 @@
+# Contributing · `guide:practice:contributing`
+
+**Preamble (A change has a reason)** · `pref:practice:change-with-reasons` A contribution changes what this repository says, establishes or does. Begin with the reason and the evidence it needs, so someone else can follow the grounds for accepting it (`goal:practice:answer-with-reasons`). The steps of a change are in (`alg:practice:change`); the sections below explain their reasons.
+
+## Make the reasoning visible · `sec:practice:reasoning`
+
+**Principle (Review is the main check)** · `prin:practice:review-confidence` Review is the main check: it examines why a property holds and where its premises enter. The architecture makes that reasoning local (`arg:practice:local-reasoning`); adoption states what must be preserved (`rule:practice:invariant-adoption`); deliberate failures challenge the checks (`rule:practice:invariant-tests`). The final explanation of a change belongs to its reviewer (`rule:practice:commit-writer`). A passing check does not replace the reasoning.
+
+**Argument (Responsibility makes reasoning local)** · `arg:practice:local-reasoning` If acquiring evidence, interpreting it and comparing a publication have distinct owners, a change to one can be examined at the boundary it affects. If they are entangled, agreement can conceal a shared assumption. The planned split (`proposal:practice:crate-plan`) is therefore part of making review possible, not merely a way to distribute code into packages.
+
+**Warning (Confidence without a subject)** · `warn:practice:confidence-substitution` A green check is easy to carry farther than its evidence. When the claim grows but its evidence stays the same, examine the missing argument. The checker limit (`obs:practice:linter-boundary`), the mock limit (`cav:practice:mock-evidence`) and an unexplained commit (`warn:practice:history-without-reasons`) give concrete cases.
+
+## How the work grows · `sec:practice:development`
+
+**Definition (Document stages)** · `def:practice:document-stages` A concept fixes meaning, premises and boundaries; a design assigns responsibilities and mechanisms; a guide makes the designed boundary buildable. These are the successive subjects of (`rule:practice:development-order`).
+
+**Rule (Development order)** · `rule:practice:development-order` The order holds across all domains, including oracle reading, Elements evaluation and development-chain operation, with their shared boundaries. Finish the concept set, fully labelled and cross-referenced, before designs; finish the design set on the same terms before guides. Implementation begins after the first domain guide is finished. Use (`def:practice:document-stages`) and (`crit:practice:finished-set`); these two introductory documents finish none of those stages.
+
+**Criterion (A finished set)** · `crit:practice:finished-set` A set is ready for the next stage in (`rule:practice:development-order`) when its paragraphs have fitting mints and its statements lead to their grounds, consequences, examples or limits, or explain why they stand alone. Citations resolve; open decisions name who decides and what waits. The census (`verif:practice:paragraph-census`) and kind examination (`req:practice:kind-review`) check the text; review examines its reasoning (`prin:practice:review-confidence`). The record in (`rule:practice:completion-record`) makes that examination findable; a clean label check alone is not completion.
+
+**Rule (Recording completion)** · `rule:practice:completion-record` The set's entry document names the covered documents and records their completed examination against (`crit:practice:finished-set`). Record outstanding decisions and what waits on them, as illustrated by (`ex:practice:finished-set`), so the next stage does not treat an open choice as settled.
+
+**Example (A set's entry document)** · `ex:practice:finished-set` A concept entry names the reading, evaluation and chain concepts, cites their shared boundaries, and records that their kinds, links and arguments were examined. An open code-layout choice names its owner and the work it holds. This supplies the record required by (`rule:practice:completion-record`), without claiming that the open choice was decided.
+
+**Fact (Declared document homes)** · `fact:practice:document-homes` [.linter/owners.toml](.linter/owners.toml) admits docs/ for documents and adr/ for records. Concepts, designs and domain guides can live under docs/; adoption decisions can live under adr/ (`rule:practice:invariant-adoption`). It declares no code subtree; finer layout remains (`open:practice:code-home`).
+
+**Open Question (Code and finer layout)** · `open:practice:code-home` The repository owner still has to choose document subdirectories and the code home (`fact:practice:document-homes`). Before the first crate, establish its path ownership and Rust comment/test-policy coverage. Clean policies over no code show no such coverage (`obs:practice:linter-boundary`). A path outside the partitions fails the check; the check does not choose its home.
+
+## Give the reason a home · `sec:practice:statement-homes`
+
+**Motivation (Memory of reasons)** · `mot:practice:label-memory` Labels let a later change find the reason it is about to disturb. A definition can lead to the argument that uses it, a warning to the case that exposes it, and a decision to its limits. That web is the point of naming statements, as the insight in AGENTS.md explains (`intuit:foundation:kind-is-the-thinking`).
+
+**Definition (Prose paragraph)** · `def:practice:prose-paragraph` A prose paragraph is a block of running sentences, bounded by blank lines or a displayed block. Its head, mint and body occupy one source line. A heading or display is not itself a prose paragraph; prose around or inside displays follows (`conv:practice:display-boundaries`) and (`rule:practice:displayed-prose`). This is the unit counted by (`verif:practice:paragraph-census`).
+
+**Convention (Display boundaries)** · `conv:practice:display-boundaries` Put a blank line before and after each display and its identifying head. This makes the paragraph boundaries in (`def:practice:prose-paragraph`) visible in source. Put the head immediately before the display, outside any fence, in the form used by (`tab:practice:direction-kinds`) and (`listing:practice:occurrences`).
+
+**Rule (Prose around displays)** · `rule:practice:displayed-prose` Lists and tables may enumerate names, values, short phrases and citations. A sentence, reason or instruction in an item or cell becomes its own headed paragraph under (`rule:practice:paragraph-mint`). Introduce every display with such a paragraph. Prose resumed after a display opens another paragraph, even when it continues the same argument. The display also has its own identity under (`rule:practice:structural-separation`).
+
+**Rule (Paragraph mint)** · `rule:practice:paragraph-mint` Every prose paragraph opens an environment with exactly one non-structural label at its bold head, giving its reason a home (`mot:practice:label-memory`). Split different kinds of statement as in (`ex:practice:split-paragraph`), using (`def:practice:prose-paragraph`). The linter misses omissions; (`verif:practice:paragraph-census`) checks them.
+
+**Rule (Structural separation)** · `rule:practice:structural-separation` Titles, divisions and displays each carry a structural mint of their own, in addition to the non-structural mint of their introducing prose (`rule:practice:paragraph-mint`). Titles use the declared Document extension, such as guide; sections use sec. Tables, fenced listings, lists, figures and diagrams follow (`conv:practice:display-kinds`). These identities stay separate for the reason in (`just:practice:separate-identities`).
+
+**Convention (Naming displays)** · `conv:practice:display-kinds` Use Table/tab for a table, Listing/listing for a fenced code or text listing, Figure/fig for a figure and Diagram/diag for a diagram. A bullet or numbered list of data is an Exhibit/exhibit; its items do not each mint. Other displayed objects use their registered kind (`[ROOT-conv:kinds:displays]`). All these mints count as structural here, although Listing belongs to the registry's computation family. A bare bold head names the object; explanation belongs in the introducing paragraph (`rule:practice:displayed-prose`).
+
+**Justification (Separate identities)** · `just:practice:separate-identities` A division or display may remain while its explanation changes, and an argument may move without changing its meaning. Separate names let a citation distinguish the object from what is being said about it (`rule:practice:structural-separation`).
+
+**Example (One paragraph becomes two)** · `ex:practice:split-paragraph` “Give prose its own mint, because the division may stay while its argument changes” combines a duty with its reason. Here the duty is (`rule:practice:structural-separation`) and the reason is (`just:practice:separate-identities`); each points to the other. The split lets a citation ask either what to do or why.
+
+**Explanation (Choosing a kind)** · `expl:practice:kind-choice` A kind says what a statement is doing: reporting a fact, taking a premise, undertaking a promise or leaving a choice open. Choose from the whole registry (`[ROOT-sig:kinds:registry-data]`), not a short house list. The distinctions in (`crit:practice:kind-fit`) help with easily confused directions.
+
+**Criterion (A fitting kind)** · `crit:practice:kind-fit` Ask what the reader is being asked to accept. If another kind would leave that question unchanged, the paragraph needs more thought (`intuit:foundation:kind-is-the-thinking`). The six distinctions in (`tab:practice:direction-kinds`) help apply (`expl:practice:kind-choice`); they do not extend the registry.
+
+**Table (Six kinds of direction)** · `tab:practice:direction-kinds`
+
+|Kind|What is at issue|Local example|
+|----|----------------|-------------|
+|Rule|Permitted or required conduct|(`rule:practice:paragraph-mint`)|
+|Requirement|A demanded property of a deliverable|(`req:practice:kind-review`)|
+|Convention|A chosen working form among alternatives|(`conv:practice:invariant-predicates`)|
+|Principle|A governing reason for the practices|(`prin:practice:review-confidence`)|
+|Procedure|Actions in their order|(`alg:practice:change`)|
+|Gate|A condition before proceeding|(`gate:practice:label-check`)|
+
+**Requirement (The kind question)** · `req:practice:kind-review` A review counts and lists the registry kinds used and examines their fit by (`crit:practice:kind-fit`). Expect breadth, but prefer an honest repeated kind to an ornamental one. The count makes the choices inspectable; it is not a quota or a verdict on understanding.
+
+**Notation (Label forms)** · `ntn:practice:label-forms` Labels have the lowercase form ``kind:area:name`` with hyphens permitted in the name (`[ROOT-lang:labels:label-language]`). Bare single backticks mint at a head; enclosing parentheses cite locally; a bracketed registered prefix selects an import (`[ROOT-inf:labels:same-owner-citation]`), (`[ROOT-inf:labels:imported-citation]`). Double backticks and fences display spellings only. See (`ex:practice:occurrence-forms`).
+
+**Example (Occurrence forms)** · `ex:practice:occurrence-forms` The notation in (`ntn:practice:label-forms`) distinguishes the occurrences in (`listing:practice:occurrences`). This paragraph explains the example; the separate Listing head identifies its displayed text, as (`rule:practice:structural-separation`) requires.
+
+**Listing (Label occurrences)** · `listing:practice:occurrences`
+
+```text
+Mint: **Goal (An answer with its reasons)** · `goal:practice:answer-with-reasons`
+Local citation: (`goal:practice:answer-with-reasons`)
+Imported citation: (`[ROOT-spec:oracle:contract]`)
+Displayed spelling only: ``goal:practice:answer-with-reasons``
+```
+
+**Convention (Areas)** · `conv:practice:areas` An area names a subject at its first definition, not its current filename (`[ROOT-inf:labels:authorship-warrant]`). These two documents use practice for how this repository develops and explains its work; the pinned import does not use it. A domain's concept and design may share an area. An area is not an owner prefix; confusing the two risks (`warn:practice:mirrored-labels`).
+
+**Warning (Mirrored labels)** · `warn:practice:mirrored-labels` If a local label equals an imported label, omitting the import prefix silently selects the local statement. Resolution cannot catch that mistake. The area in (`conv:practice:areas`) avoids it here; renewal rechecks the overlap (`alg:practice:registry-renewal`). AGENTS.md keeps its foundation labels as written; that is no permission to copy imported spellings.
+
+**Rule (Stable names)** · `rule:practice:label-stability` A label follows its statement across file moves; its area names the subject of its first definition (`conv:practice:areas`). Rename only for a deliberate change of meaning or subject, updating affected citations together. A stable spelling preserves a route, not unchanged text (`mot:practice:label-memory`). Historical mentions keep their old spelling (`cav:practice:commit-mentions`). An imported owner's prefix changes through (`alg:practice:registry-renewal`).
+
+**Fact (Imported registry)** · `fact:practice:imported-registry` [.linter/imports/peer-network.toml](.linter/imports/peer-network.toml) holds peer-network-rs's export at its recorded source.commit; [.linter/owners.toml](.linter/owners.toml) registers ROOT for citations from ELEMENTSORACLE. This identifies names, subject to (`cav:practice:citation-and-adoption`). Renewal is (`alg:practice:registry-renewal`); independent source retrieval still needs (`open:practice:source-location`).
+
+**Open Question (Locating imported source)** · `open:practice:source-location` The export names a commit but supplies no repository address. The source owner needs to supply that locator for independent retrieval and reading under (`cav:practice:citation-and-adoption`); no address is guessed here. The checked local export remains available through (`fact:practice:imported-registry`).
+
+**Caveat (A citation is not adoption)** · `cav:practice:citation-and-adoption` A resolving imported citation establishes a place in that exported registry. It does not establish truth, unchanged content, or adoption as a rule here. Read the source statement and say what reliance on it means; importing the neighbour's labels does not import its whole house (`fact:practice:imported-registry`).
+
+**Procedure (Renewing an import)** · `alg:practice:registry-renewal` Replace the whole export and the kinds relation in .linter/environments.toml from the same selected source commit; the relations must agree. When the source root is renamed, update the registered owner, import, may_cite row and imported citation prefixes together to follow that export. This changes an owner selector, not local label names (`rule:practice:label-stability`). Read changed meanings even under retained spellings (`cav:practice:citation-and-adoption`), check for mirrored labels (`warn:practice:mirrored-labels`), and run (`gate:practice:label-check`). The commit records the source transition under (`conv:practice:commit-locators`).
+
+## Put a preserved property to the test · `sec:practice:preserved-properties`
+
+**Rule (Adopting an invariant)** · `rule:practice:invariant-adoption` Before asserting a property as an invariant, write it with kind inv, argue its premises and limits, and obtain the repository owner's adoption. Record adoption as a labelled decision beside the statement or in adr/, with reciprocal citations (`ex:practice:adoption-record`). This makes the choice to require preservation visible to review (`prin:practice:review-confidence`). An assertion checks that choice; it does not make it (`rule:practice:assertion-labels`). The commit locates the adoption record rather than replacing it (`conv:practice:commit-locators`).
+
+**Example (An adoption record)** · `ex:practice:adoption-record` Suppose a proposed invariant says that accepted entries have strictly increasing positions. Its adoption decision identifies the repository owner's acceptance and cites the defining statement; that statement cites the decision back. An assertion cites the invariant, not the decision. This illustrates (`rule:practice:invariant-adoption`); it adopts no such property here.
+
+**Observation (No invariants adopted here)** · `obs:practice:current-invariants` No local inv statement has been adopted yet. The future route to a defining statement and its adoption evidence is governed by (`rule:practice:invariant-routes`).
+
+**Rule (Invariant routes)** · `rule:practice:invariant-routes` When adoption under (`rule:practice:invariant-adoption`) introduces an invariant in an unrouted place, add its route here in the same change; remove a route when its place retains no invariant. The empty present state is (`obs:practice:current-invariants`).
+
+**Rule (Labelled assertions)** · `rule:practice:assertion-labels` Every debug assertion cites the property adopted under (`rule:practice:invariant-adoption`), following (`[ROOT-rule:foundation:assertion-labels]`). Review examines whether the expression tests that property; the failure example is (`ex:practice:controlled-failure`). Cite the property's label, not this rule in its place.
+
+**Convention (A shared predicate)** · `conv:practice:invariant-predicates` Generally express an invariant check as a const fn predicate used by the debug assertion and its tests. That makes the same condition available for inspection and deliberate violation. The debug assertion is absent from release builds; const fn alone does not remove a runtime call. Compiled definitions have the exception described in (`rule:practice:compiled-definitions`).
+
+**Rule (Invariant tests)** · `rule:practice:invariant-tests` Exercise deliberately broken conditions and uncommon paths through (`def:practice:testing-harness`). Should-fail cases expose checks that accept everything (`ex:practice:controlled-failure`). A mock's evidence has the limits in (`cav:practice:mock-evidence`). State what a passing test establishes.
+
+**Example (A check that must reject)** · `ex:practice:controlled-failure` A predicate that always returns true passes every ordinary success case. A should-fail case supplies a condition that violates the cited invariant and expects the assertion to reject it; it would expose that defective predicate (`rule:practice:invariant-tests`).
+
+**Definition (Testing harness)** · `def:practice:testing-harness` The testing harness is the part of the design that gives mocks access to controlled violations and assertion paths without obscuring the code being examined. It makes the experiment in (`ex:practice:controlled-failure`) possible; it is not an alternative implementation of the argument.
+
+**Caveat (What a mock establishes)** · `cav:practice:mock-evidence` A mock can demonstrate the response to the condition it supplies. It does not establish that the real dependency supplies that condition or behaves like the mock. Record that limit when interpreting the test, rather than turning a convenient substitute into evidence about the service it replaces (`warn:practice:confidence-substitution`).
+
+## Definitions fixed in the program · `sec:practice:compiled-definitions`
+
+**Rule (Compiled definitions)** · `rule:practice:compiled-definitions` Review immutable definitions fixed in the executable, alone and together, and retain compile-time checks. Where needed, check the definition and the choice of it once at first use, in a debug assertion citing the adopted invariant; a test reaches that use (`ex:practice:fixed-definition`). Release builds carry neither that check nor its record of having run. A release use needing a total representation waits for one, rather than hiding a fallible construction (`just:practice:definition-fault`). The predicate may be non-const where (`conv:practice:invariant-predicates`) does not fit; outside values remain distinct (`nonex:practice:outside-values`).
+
+**Justification (No input refusal can repair it)** · `just:practice:definition-fault` A caller cannot repair a disagreement between definitions fixed in the executable. Calling it an input refusal, fallback or cached failure conceals the defect instead of exposing what the answer relies on (`goal:practice:answer-with-reasons`). That is the reason for (`rule:practice:compiled-definitions`), not permission to stop validating outside values.
+
+**Example (A fixed definition)** · `ex:practice:fixed-definition` Suppose a built-in profile selects one of two built-in schemas. A first-use debug assertion checks that the selected schema is the profile's schema, and a test reaches that selection. A wrong selection is a defect in the executable, not a document the caller can repair (`just:practice:definition-fault`). This is the distinction checked by (`rule:practice:compiled-definitions`).
+
+**Non-example (Outside values)** · `nonex:practice:outside-values` Supplied values, including output stored by the same program, are not fixed definitions of the executable. They keep public-contract validation even when producer and reader share source. Malformed or unsupported input is a caller-facing case, unlike the compiled disagreement in (`just:practice:definition-fault`).
+
+## Remember why it changed · `sec:practice:commits`
+
+**Definition (A commit's reason)** · `def:practice:commit-reason` A labelled statement records a reason that holds in a tree; a commit records why that tree differs from its parent. Its subject helps a reader find the change, its body explains the transition, and Git's metadata records authorship and time. The message complements the living web of (`mot:practice:label-memory`); it does not replace a defining statement or its adoption record (`conv:practice:commit-locators`).
+
+**Rule (Who writes the commit)** · `rule:practice:commit-writer` The reviewer writes the message and creates the unsigned commit under the maintainer's Git identity. The work's author may propose wording and supply its evidence; the reviewer answers for the final account matching the accepted tree, including its limits. Publication then follows (`gate:practice:commit-publication`), for the reason in (`arg:practice:commit-accountability`).
+
+**Argument (An explanation independent of intent)** · `arg:practice:commit-accountability` The author's proposal preserves why the work was attempted; the reviewer must explain why the result warrants acceptance (`prin:practice:review-confidence`). Those accounts can differ when a change establishes less than intended or exposes another cause. Writing the final message tests that distinction and gives a later reader an account of the accepted result, rather than a transcript of the attempt (`def:practice:commit-reason`).
+
+**Rule (One significant reason)** · `rule:practice:commit-unit` One commit carries one significant reason, with the documents, code and affected citations needed to make it whole. Small advances toward that reason are not separate commits. A large piece of work may have two or three commits when each is independently intelligible and passes the check (`gate:practice:label-check`); the number is not a quota. This keeps both examination and reversal local (`rule:practice:commit-revert`).
+
+**Convention (A findable subject)** · `conv:practice:commit-subject` Use Conventional Commits form: `type(area): what the change does`, a blank line, then a body. Choose the primary purpose from (`tab:practice:commit-types`), with a concrete verb and object rather than “update” alone. The area names the changed subject: reuse its label area when that is the subject, otherwise use a short domain or component name. It is not a label mint or an owner selector, and needs no new label area (`conv:practice:areas`).
+
+**Table (Commit purposes)** · `tab:practice:commit-types`
+
+|Type|Primary purpose|
+|----|---------------|
+|docs|Documentary meaning or explanation|
+|feat|New implemented capability|
+|fix|Correction of implemented behaviour|
+|refactor|Implementation structure under the same contract|
+|chore|Repository, dependency, tooling or check maintenance|
+|revert|Deliberate reversal of an identified change|
+
+**Requirement (A reason that stands alone)** · `req:practice:commit-body` Say what changes from the parent, why it is warranted, and the evidence or limits needed to judge it (`def:practice:commit-reason`). The body must stand on its merits: no date or name of a person, agent, loop, model, machine, step, review or letter, and nobody's word as the reason. Do not repeat Git's authorship or date, add tool-attribution trailers or a generated-with line. If the reason cannot be stated without that history, the change is not ready (`gate:practice:commit-publication`).
+
+**Convention (Message layout)** · `conv:practice:commit-layout` Use basic Markdown in the body, one source line per paragraph without manual wrapping, as in (`listing:practice:first-commit`). Footers are optional Conventional Commits metadata, not a second narrative or attribution list. Mark an incompatible exposed-contract change with `!` before the subject's colon or a `BREAKING CHANGE:` footer, and explain the affected callers and required adaptation; ordinary internal edits need neither (`conv:practice:commit-subject`).
+
+**Warning (History without reasons)** · `warn:practice:history-without-reasons` Repeated “update” subjects hide changes in a long list; a body that lists files or says only that checks passed leaves the next reader unable to explain or safely undo the change. The linter does not read commit messages. Read the message against the diff and ask what the parent could not express or do, and why this replacement is justified (`req:practice:commit-body`); a green tree is not that answer (`warn:practice:confidence-substitution`).
+
+**Caveat (Historical label mentions)** · `cav:practice:commit-mentions` A message mentions a label as ``kind:area:name`` in doubled backticks or as ``[OWNER-kind:area:name]``; it mints nothing and no checker resolves the mention (`ntn:practice:label-forms`). Verify the spelling and its defining source when writing it. A later rename does not repair the old message: its label must be read in the recorded tree or imported source commit, using the old-to-new mapping recorded by the rename (`conv:practice:commit-locators`).
+
+**Convention (Locating changes of authority or name)** · `conv:practice:commit-locators` Alongside the reason, include the locators in (`tab:practice:commit-locators`) when those changes occur. An adoption message points to the labelled decision required by (`rule:practice:invariant-adoption`), never supplies adoption by itself. Renewal follows (`alg:practice:registry-renewal`), and a rename follows (`rule:practice:label-stability`); their messages preserve a route for historical mentions (`cav:practice:commit-mentions`).
+
+**Table (Transition locators)** · `tab:practice:commit-locators`
+
+|Change|Locators in the message|
+|------|-----------------------|
+|Invariant adoption|Invariant label and adoption-decision label|
+|Imported registry renewal|Imported owner, old and new full source commit IDs, changed meanings or ownership|
+|Label rename|Old and new owner-qualified spellings, reason for the rename|
+
+**Rule (Reversal is another change)** · `rule:practice:commit-revert` Use `revert(area): what is undone` and identify the original full commit ID in the body. Explain why reversal is needed now and what remains if it is partial. Restore a coherent tree with its citations and checks, rather than assuming an old patch still fits (`rule:practice:commit-unit`). A reversal appends to history; it does not erase the original reason (`gate:practice:commit-publication`).
+
+**Gate (Publishing history)** · `gate:practice:commit-publication` After the reviewer has written the unsigned commit, the maintainer signs it before merging or publishing it; every public commit is signed. Main-branch history is linear and is never rewritten once public. Check each resulting tree and read its message before publication (`alg:practice:change`), including the manual judgement in (`warn:practice:history-without-reasons`). A later correction requires another commit, not an amended public message (`rule:practice:commit-revert`).
+
+**Example (The documentary foundation)** · `ex:practice:first-commit` The initial change establishes how the repository will explain and examine its work before it contains an implementation (`rule:practice:development-order`). The proposed message in (`listing:practice:first-commit`) describes that reason and the present limit; the reviewer still writes the actual message under (`rule:practice:commit-writer`).
+
+**Listing (Proposed first commit)** · `listing:practice:first-commit`
+
+```text
+chore(practice): establish the documentary foundation
+
+Elements Oracle separates establishing an answer from chain evidence from reading the documents that publish it. Its development chains belong beside those domains so their shared boundaries can be defined together.
+
+Begin with the repository's purpose, contribution discipline, licences and label-checking declarations. Labels keep current reasons reachable; the contribution guide makes their examination and the record of a change explicit before concepts, designs and guides lead to implementation.
+
+The label import gives shared definitions a findable source. The check establishes label and Markdown conformance, not the truth of the arguments. No oracle library or development-chain service is implemented or released by this foundation.
+```
+
+## Complete the change · `sec:practice:change`
+
+**Procedure (Review the change)** · `alg:practice:change` Read the affected rules and identify the evidence boundary. Revise reasons and citations together under (`rule:practice:label-stability`), keep files within (`fact:practice:document-homes`), and examine the complete diff, including licence effects, against (`prin:practice:review-confidence`). Check each significant commit under (`gate:practice:label-check`); its reviewer writes the message under (`rule:practice:commit-writer`). Publication waits for (`gate:practice:commit-publication`).
+
+**Procedure (Running the check)** · `alg:practice:label-check` From the repository root, run `LINTER_BIN check --root .` and `LINTER_BIN fmt --check README.md CONTRIBUTING.md`, using the supplied deployed executable and including every other changed Markdown path. The success condition and manual complements are in (`gate:practice:label-check`).
+
+**Gate (Current label check)** · `gate:practice:label-check` Label changes require clean results from (`alg:practice:label-check`), with the manual paragraph census (`verif:practice:paragraph-census`) and kind examination (`req:practice:kind-review`). The present verification entry checks labels and Markdown only; its limits are (`obs:practice:linter-boundary`).
+
+**Observation (What passes unnoticed)** · `obs:practice:linter-boundary` The linter checks mint/head agreement, kinds, uniqueness, citation resolution and declared ownership. It can still pass a prose paragraph with no environment, an assertion that checks the wrong property, or a false argument with resolving citations. That is why its clean result is evidence about labels, not the confidence sought in (`prin:practice:review-confidence`).
+
+**Verification (Paragraph census)** · `verif:practice:paragraph-census` Count prose blocks under (`def:practice:prose-paragraph`) against non-structural paragraph mints; the counts must agree. Count structural mints separately by title, division and display family (`conv:practice:display-kinds`). A bare display head and its data add no prose paragraph; its introduction and any resumed prose do. Check each display's own mint and introduction, then examine kinds and citations (`req:practice:kind-review`). This covers omissions the linter allows (`obs:practice:linter-boundary`).
+
+**Convention (Source lines)** · `conv:practice:prose-form` Keep each Markdown paragraph, list item and table row on one source line, so the unit being changed is also the unit being read (`def:practice:prose-paragraph`).
