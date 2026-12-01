@@ -48,7 +48,7 @@
 
 **Explanation (Choosing a kind)** · `expl:practice:kind-choice` A kind says what a statement is doing: reporting a fact, taking a premise, undertaking a promise or leaving a choice open. Choose from the whole registry (`[PEERNETWORK-sig:kinds:registry-data]`), not a short house list. The distinctions in (`crit:practice:kind-fit`) help with easily confused directions.
 
-**Criterion (A fitting kind)** · `crit:practice:kind-fit` Ask what the reader is being asked to accept. If another kind would leave that question unchanged, the paragraph needs more thought (`intuit:foundation:kind-is-the-thinking`). The six distinctions in (`tab:practice:direction-kinds`) help apply (`expl:practice:kind-choice`); they do not extend the registry.
+**Criterion (A fitting kind)** · `crit:practice:kind-fit` Ask what the reader is being asked to accept. If another kind would leave that question unchanged, the paragraph needs more thought (`intuit:foundation:kind-is-the-thinking`). The six distinctions in (`tab:practice:direction-kinds`) help apply (`expl:practice:kind-choice`); they do not extend the registry. For conditions and caveats, use (`prin:practice:conditions-and-caveats`).
 
 **Table (Six kinds of direction)** · `tab:practice:direction-kinds`
 
@@ -59,7 +59,15 @@
 |Convention|A chosen working form among alternatives|(`conv:practice:invariant-predicates`)|
 |Principle|A governing reason for the practices|(`prin:practice:review-confidence`)|
 |Procedure|Actions in their order|(`alg:practice:change`)|
-|Gate|A condition before proceeding|(`gate:practice:label-check`)|
+|Gate|A requirement before proceeding|(`gate:practice:label-check`)|
+
+**Principle (Conditions and caveats)** · `prin:practice:conditions-and-caveats` A condition is what must be met for a statement to hold; a caveat is what a reader needs to know beside a statement and changes nothing of its truth; what fixes the statement's subject is neither and belongs to its definition. Ask of each item: if it failed, would the statement lose its warrant? Then it is a condition. If the statement would stand and only something a reader might conclude from it would not, it is a caveat (`ex:practice:check-condition-and-limit`), (`nonex:practice:condition-subject`), (`cav:practice:failed-hypothesis`).
+
+**Example (Passing and relying on a check)** · `ex:practice:check-condition-and-limit` Clean label and formatting results are conditions of passing the current gate (`gate:practice:label-check`): a failed check means that gate has not passed. A clean check can still admit a false argument (`obs:practice:linter-boundary`); that caveat leaves the successful check intact and defeats the inference that its success proves the argument. These are the two roles distinguished by (`prin:practice:conditions-and-caveats`).
+
+**Non-example (The subject and another subject)** · `nonex:practice:condition-subject` That a prose paragraph is bounded by blank lines or a display defines it (`def:practice:prose-paragraph`); it is neither a condition nor a caveat of a statement about paragraphs. That a node accepts a block is no condition of the block's validity: a valid chain may still be refused, which a reader of a claim of validity needs to know as a caveat, not as a premise (`prin:practice:conditions-and-caveats`).
+
+**Caveat (Failure need not refute the conclusion)** · `cav:practice:failed-hypothesis` Failure of a sufficient hypothesis removes that guarantee, not necessarily the conclusion; missing evidence may leave the conclusion unknown. The question in (`prin:practice:conditions-and-caveats`) therefore tests the stated dependence, not its converse. It does not by itself decide whether a premise is assumed, established or required of a caller, or whether a useful caution is best written as a warning or a remark (`crit:practice:kind-fit`).
 
 **Requirement (The kind question)** · `req:practice:kind-review` A review counts and lists the registry kinds used and examines their fit by (`crit:practice:kind-fit`). Expect breadth, but prefer an honest repeated kind to an ornamental one. The count makes the choices inspectable; it is not a quota or a verdict on understanding.
 
