@@ -440,6 +440,7 @@ labels = [
   { label = "amend:observe:transitive-review", head = "Amendment (Complete transitive review)", kind = "amend", file = "adr/016-observability.md" },
   { label = "amend:output:emission-setting", head = "Amendment (One emission setting)", kind = "amend", file = "adr/004-command-line-output-contract.md" },
   { label = "amend:output:full-content", head = "Amendment (Full observation)", kind = "amend", file = "adr/004-command-line-output-contract.md" },
+  { label = "amend:output:host-result-errors", head = "Amendment (Host result I/O failures)", kind = "amend", file = "adr/004-command-line-output-contract.md" },
   { label = "amend:output:observability", head = "Amendment (Labelled observation)", kind = "amend", file = "adr/004-command-line-output-contract.md" },
   { label = "amend:output:pre-one-004", head = "Amendment (Release support)", kind = "amend", file = "adr/004-command-line-output-contract.md" },
   { label = "amend:output:precedence-supersession", head = "Amendment (Emission precedence supersession)", kind = "amend", file = "adr/004-command-line-output-contract.md" },
@@ -478,6 +479,8 @@ labels = [
   { label = "amend:storage:marker-settlement", head = "Amendment (Immutable marker policy)", kind = "amend", file = "adr/015-durable-storage.md" },
   { label = "amend:storage:measured-scram-ceiling", head = "Amendment (Measured SCRAM ceiling)", kind = "amend", file = "adr/015-durable-storage.md" },
   { label = "amend:storage:next-major-prerelease", head = "Amendment (Supported prerelease)", kind = "amend", file = "adr/015-durable-storage.md" },
+  { label = "amend:storage:proxy-completion-records", head = "Amendment (Database proxy completion records)", kind = "amend", file = "adr/015-durable-storage.md" },
+  { label = "amend:storage:proxy-observation-records", head = "Amendment (Database proxy observation records)", kind = "amend", file = "adr/015-durable-storage.md" },
   { label = "amend:storage:publication-evidence-retention", head = "Amendment (Publication evidence retention)", kind = "amend", file = "adr/015-durable-storage.md" },
   { label = "amend:storage:rebuild-ownership", head = "Amendment (Private bootstrap ownership)", kind = "amend", file = "adr/015-durable-storage.md" },
   { label = "amend:storage:regression-witnesses", head = "Amendment (Storage regression witnesses)", kind = "amend", file = "adr/015-durable-storage.md" },
@@ -793,7 +796,7 @@ labels = [
   { label = "conv:lineage:check-owners", head = "Convention (Check owners)", kind = "conv", file = "docs/design/lineage.md" },
   { label = "conv:lineage:faucet", head = "Convention (Faucet and asset)", kind = "conv", file = "docs/design/lineage.md" },
   { label = "conv:lineage:interpretation", head = "Convention (Interpretation boundary)", kind = "conv", file = "docs/design/lineage.md" },
-  { label = "conv:lineage:paper", head = "Convention (Tagged scope)", kind = "conv", file = "docs/design/lineage.md" },
+  { label = "conv:lineage:paper", head = "Convention (Specification scope)", kind = "conv", file = "docs/design/lineage.md" },
   { label = "conv:lineage:paper-1", head = "Convention (Actor entries)", kind = "conv", file = "docs/design/lineage.md" },
   { label = "conv:lineage:paper-10", head = "Convention (Marker finalization)", kind = "conv", file = "docs/design/lineage.md" },
   { label = "conv:lineage:paper-11", head = "Convention (Lineage succession)", kind = "conv", file = "docs/design/lineage.md" },
@@ -1009,6 +1012,7 @@ labels = [
   { label = "def:devnet:wire-burn", head = "Definition (Token document)", kind = "def", file = "adr/019-development-network.md" },
   { label = "def:devnet:wire-key", head = "Definition (Key value)", kind = "def", file = "adr/019-development-network.md" },
   { label = "def:devnet:wire-marker", head = "Definition (Marker value)", kind = "def", file = "adr/019-development-network.md" },
+  { label = "def:foundation:specification", head = "Definition (Specification)", kind = "def", file = "README.md" },
   { label = "def:foundation:testing-harness", head = "Definition (Testing harness)", kind = "def", file = "CONTRIBUTING.md" },
   { label = "def:harness:property-replay-command", head = "Definition (Replay invocation)", kind = "def", file = "adr/020-testing-harness.md" },
   { label = "def:identity:actor-document-recipe", head = "Definition (Actor document name recipe)", kind = "def", file = "adr/006-identity-adjudication.md" },
@@ -1600,7 +1604,7 @@ labels = [
   { label = "resol:design:coverage", head = "Resolution (Evidence coverage)", kind = "resol", file = "docs/design/implementation.md" },
   { label = "resol:design:numerical-evidence", head = "Resolution (Numerical evidence)", kind = "resol", file = "docs/design/implementation.md" },
   { label = "resol:design:reconciliation", head = "Resolution (Design reconciliation)", kind = "resol", file = "docs/design/implementation.md" },
-  { label = "resol:design:replay-paper-contract", head = "Resolution (Replay roles and the tagged contract)", kind = "resol", file = "docs/design/implementation.md" },
+  { label = "resol:design:replay-paper-contract", head = "Resolution (Replay roles and the specification)", kind = "resol", file = "docs/design/implementation.md" },
   { label = "resol:design:verification-canonical-amendment", head = "Resolution (Canonical status of production verification)", kind = "resol", file = "docs/design/implementation.md" },
   { label = "resol:design:wall-declaration", head = "Resolution (Wall declaration)", kind = "resol", file = "docs/design/implementation.md" },
   { label = "rule:actepoch:act-resubmission", head = "Rule (Act resubmission)", kind = "rule", file = "docs/design/act-epoch-concept.md" },
@@ -1700,7 +1704,7 @@ labels = [
   { label = "rule:design:evolution", head = "Rule (Version evolution)", kind = "rule", file = "docs/design/implementation.md" },
   { label = "rule:design:exporting-comparison-allowances", head = "Rule (Exporting comparison allowances)", kind = "rule", file = "docs/design/implementation.md" },
   { label = "rule:design:failure-propagation", head = "Rule (Cross-crate propagation)", kind = "rule", file = "docs/design/implementation.md" },
-  { label = "rule:design:fixture-status", head = "Rule (Released fixture interpretation)", kind = "rule", file = "docs/design/implementation.md" },
+  { label = "rule:design:fixture-status", head = "Rule (Specification fixture interpretation)", kind = "rule", file = "docs/design/implementation.md" },
   { label = "rule:design:harness-gates", head = "Rule (Gate result matrix)", kind = "rule", file = "docs/design/implementation.md" },
   { label = "rule:design:independence", head = "Rule (Independent evidence)", kind = "rule", file = "docs/design/implementation.md" },
   { label = "rule:design:installation-notice-coverage", head = "Rule (Installation notice coverage)", kind = "rule", file = "docs/design/implementation.md" },
@@ -2313,8 +2317,8 @@ labels = [
 ]
 
 [source]
-owner = "ROOT"
-commit = "05e3fa1918f785c87052e0bd28e0a92ee3126157"
+owner = "PEERNETWORK"
+commit = "da52d3427095361b3efff85ec5e1af0032423129"
 
 [kinds]
 environments = [

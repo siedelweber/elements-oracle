@@ -40,13 +40,13 @@
 
 **Rule (Structural separation)** · `rule:practice:structural-separation` Titles, divisions and displays each carry a structural mint of their own, in addition to the non-structural mint of their introducing prose (`rule:practice:paragraph-mint`). Titles use the declared Document extension, such as guide; sections use sec. Tables, fenced listings, lists, figures and diagrams follow (`conv:practice:display-kinds`). These identities stay separate for the reason in (`just:practice:separate-identities`).
 
-**Convention (Naming displays)** · `conv:practice:display-kinds` Use Table/tab for a table, Listing/listing for a fenced code or text listing, Figure/fig for a figure and Diagram/diag for a diagram. A bullet or numbered list of data is an Exhibit/exhibit; its items do not each mint. Other displayed objects use their registered kind (`[ROOT-conv:kinds:displays]`). All these mints count as structural here, although Listing belongs to the registry's computation family. A bare bold head names the object; explanation belongs in the introducing paragraph (`rule:practice:displayed-prose`).
+**Convention (Naming displays)** · `conv:practice:display-kinds` Use Table/tab for a table, Listing/listing for a fenced code or text listing, Figure/fig for a figure and Diagram/diag for a diagram. A bullet or numbered list of data is an Exhibit/exhibit; its items do not each mint. Other displayed objects use their registered kind (`[PEERNETWORK-conv:kinds:displays]`). All these mints count as structural here, although Listing belongs to the registry's computation family. A bare bold head names the object; explanation belongs in the introducing paragraph (`rule:practice:displayed-prose`).
 
 **Justification (Separate identities)** · `just:practice:separate-identities` A division or display may remain while its explanation changes, and an argument may move without changing its meaning. Separate names let a citation distinguish the object from what is being said about it (`rule:practice:structural-separation`).
 
 **Example (One paragraph becomes two)** · `ex:practice:split-paragraph` “Give prose its own mint, because the division may stay while its argument changes” combines a duty with its reason. Here the duty is (`rule:practice:structural-separation`) and the reason is (`just:practice:separate-identities`); each points to the other. The split lets a citation ask either what to do or why.
 
-**Explanation (Choosing a kind)** · `expl:practice:kind-choice` A kind says what a statement is doing: reporting a fact, taking a premise, undertaking a promise or leaving a choice open. Choose from the whole registry (`[ROOT-sig:kinds:registry-data]`), not a short house list. The distinctions in (`crit:practice:kind-fit`) help with easily confused directions.
+**Explanation (Choosing a kind)** · `expl:practice:kind-choice` A kind says what a statement is doing: reporting a fact, taking a premise, undertaking a promise or leaving a choice open. Choose from the whole registry (`[PEERNETWORK-sig:kinds:registry-data]`), not a short house list. The distinctions in (`crit:practice:kind-fit`) help with easily confused directions.
 
 **Criterion (A fitting kind)** · `crit:practice:kind-fit` Ask what the reader is being asked to accept. If another kind would leave that question unchanged, the paragraph needs more thought (`intuit:foundation:kind-is-the-thinking`). The six distinctions in (`tab:practice:direction-kinds`) help apply (`expl:practice:kind-choice`); they do not extend the registry.
 
@@ -63,7 +63,7 @@
 
 **Requirement (The kind question)** · `req:practice:kind-review` A review counts and lists the registry kinds used and examines their fit by (`crit:practice:kind-fit`). Expect breadth, but prefer an honest repeated kind to an ornamental one. The count makes the choices inspectable; it is not a quota or a verdict on understanding.
 
-**Notation (Label forms)** · `ntn:practice:label-forms` Labels have the lowercase form ``kind:area:name`` with hyphens permitted in the name (`[ROOT-lang:labels:label-language]`). Bare single backticks mint at a head; enclosing parentheses cite locally; a bracketed registered prefix selects an import (`[ROOT-inf:labels:same-owner-citation]`), (`[ROOT-inf:labels:imported-citation]`). Double backticks and fences display spellings only. See (`ex:practice:occurrence-forms`).
+**Notation (Label forms)** · `ntn:practice:label-forms` Labels have the lowercase form ``kind:area:name`` with hyphens permitted in the name (`[PEERNETWORK-lang:labels:label-language]`). Bare single backticks mint at a head; enclosing parentheses cite locally; a bracketed registered prefix selects an import (`[PEERNETWORK-inf:labels:same-owner-citation]`), (`[PEERNETWORK-inf:labels:imported-citation]`). Double backticks and fences display spellings only. See (`ex:practice:occurrence-forms`).
 
 **Example (Occurrence forms)** · `ex:practice:occurrence-forms` The notation in (`ntn:practice:label-forms`) distinguishes the occurrences in (`listing:practice:occurrences`). This paragraph explains the example; the separate Listing head identifies its displayed text, as (`rule:practice:structural-separation`) requires.
 
@@ -72,19 +72,19 @@
 ```text
 Mint: **Goal (An answer with its reasons)** · `goal:practice:answer-with-reasons`
 Local citation: (`goal:practice:answer-with-reasons`)
-Imported citation: (`[ROOT-spec:oracle:contract]`)
+Imported citation: (`[PEERNETWORK-spec:oracle:contract]`)
 Displayed spelling only: ``goal:practice:answer-with-reasons``
 ```
 
-**Convention (Areas)** · `conv:practice:areas` An area names a subject at its first definition, not its current filename (`[ROOT-inf:labels:authorship-warrant]`). These two documents use practice for how this repository develops and explains its work; the pinned import does not use it. A domain's concept and design may share an area. An area is not an owner prefix; confusing the two risks (`warn:practice:mirrored-labels`).
+**Convention (Areas)** · `conv:practice:areas` An area names a subject at its first definition, not its current filename (`[PEERNETWORK-inf:labels:authorship-warrant]`). These two documents use practice for how this repository develops and explains its work; the pinned import does not use it. A domain's concept and design may share an area. An area is not an owner prefix; confusing the two risks (`warn:practice:mirrored-labels`).
 
 **Warning (Mirrored labels)** · `warn:practice:mirrored-labels` If a local label equals an imported label, omitting the import prefix silently selects the local statement. Resolution cannot catch that mistake. The area in (`conv:practice:areas`) avoids it here; renewal rechecks the overlap (`alg:practice:registry-renewal`). AGENTS.md keeps its foundation labels as written; that is no permission to copy imported spellings.
 
 **Rule (Stable names)** · `rule:practice:label-stability` A label follows its statement across file moves; its area names the subject of its first definition (`conv:practice:areas`). Rename only for a deliberate change of meaning or subject, updating affected citations together. A stable spelling preserves a route, not unchanged text (`mot:practice:label-memory`). Historical mentions keep their old spelling (`cav:practice:commit-mentions`). An imported owner's prefix changes through (`alg:practice:registry-renewal`).
 
-**Fact (Imported registry)** · `fact:practice:imported-registry` [.linter/imports/peer-network.toml](.linter/imports/peer-network.toml) holds peer-network-rs's export at its recorded source.commit; [.linter/owners.toml](.linter/owners.toml) registers ROOT for citations from ELEMENTSORACLE. This identifies names, subject to (`cav:practice:citation-and-adoption`). Renewal is (`alg:practice:registry-renewal`); independent source retrieval still needs (`open:practice:source-location`).
+**Fact (Imported registry)** · `fact:practice:imported-registry` [.linter/imports/peer-network.toml](.linter/imports/peer-network.toml) holds peer-network-rs's export at its recorded source.commit; [.linter/owners.toml](.linter/owners.toml) registers PEERNETWORK for citations from ELEMENTSORACLE. This identifies names, subject to (`cav:practice:citation-and-adoption`). Renewal is (`alg:practice:registry-renewal`); independent source retrieval uses (`fact:practice:source-location`).
 
-**Open Question (Locating imported source)** · `open:practice:source-location` The export names a commit but supplies no repository address. The source owner needs to supply that locator for independent retrieval and reading under (`cav:practice:citation-and-adoption`); no address is guessed here. The checked local export remains available through (`fact:practice:imported-registry`).
+**Fact (Imported source location)** · `fact:practice:source-location` The public source for (`fact:practice:imported-registry`) is [peer-network-rs](https://github.com/siedelweber/peer-network-rs). Its `source.commit` identifies the selected revision for independent retrieval and reading under (`cav:practice:citation-and-adoption`); renewing that revision follows (`alg:practice:registry-renewal`).
 
 **Caveat (A citation is not adoption)** · `cav:practice:citation-and-adoption` A resolving imported citation establishes a place in that exported registry. It does not establish truth, unchanged content, or adoption as a rule here. Read the source statement and say what reliance on it means; importing the neighbour's labels does not import its whole house (`fact:practice:imported-registry`).
 
@@ -100,7 +100,7 @@ Displayed spelling only: ``goal:practice:answer-with-reasons``
 
 **Rule (Invariant routes)** · `rule:practice:invariant-routes` When adoption under (`rule:practice:invariant-adoption`) introduces an invariant in an unrouted place, add its route here in the same change; remove a route when its place retains no invariant. The empty present state is (`obs:practice:current-invariants`).
 
-**Rule (Labelled assertions)** · `rule:practice:assertion-labels` Every debug assertion cites the property adopted under (`rule:practice:invariant-adoption`), following (`[ROOT-rule:foundation:assertion-labels]`). Review examines whether the expression tests that property; the failure example is (`ex:practice:controlled-failure`). Cite the property's label, not this rule in its place.
+**Rule (Labelled assertions)** · `rule:practice:assertion-labels` Every debug assertion cites the property adopted under (`rule:practice:invariant-adoption`), following (`[PEERNETWORK-rule:foundation:assertion-labels]`). Review examines whether the expression tests that property; the failure example is (`ex:practice:controlled-failure`). Cite the property's label, not this rule in its place.
 
 **Convention (A shared predicate)** · `conv:practice:invariant-predicates` Generally express an invariant check as a const fn predicate used by the debug assertion and its tests. That makes the same condition available for inspection and deliberate violation. The debug assertion is absent from release builds; const fn alone does not remove a runtime call. Compiled definitions have the exception described in (`rule:practice:compiled-definitions`).
 

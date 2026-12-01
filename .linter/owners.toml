@@ -2,12 +2,12 @@ namespace = "org.peer-network.elements-oracle.linter.owners"
 version = [1, 0, 0]
 root_owner = "ELEMENTSORACLE"
 
-owners = ["ELEMENTSORACLE", "ROOT"]
-imports = [{ owner = "ROOT", registry = ".linter/imports/peer-network.toml" }]
+owners = ["ELEMENTSORACLE", "PEERNETWORK"]
+imports = [{ owner = "PEERNETWORK", registry = ".linter/imports/peer-network.toml" }]
 partitions = [
   { name = "root", owner = "ELEMENTSORACLE", pattern = '( %s".gitignore" / %s"LICENSE-CODE" / %s"LICENSE-DOCS" / %s"AGENTS.md" / %s"CONTRIBUTING.md" / %s"README.md" )' },
   { name = "declarations", owner = "ELEMENTSORACLE", pattern = '%s".linter/" *VCHAR' },
   { name = "records", owner = "ELEMENTSORACLE", pattern = '%s"adr/" *VCHAR' },
   { name = "documents", owner = "ELEMENTSORACLE", pattern = '%s"docs/" *VCHAR' },
 ]
-may_cite = [{ owner = "ELEMENTSORACLE", target = "ROOT" }]
+may_cite = [{ owner = "ELEMENTSORACLE", target = "PEERNETWORK" }]

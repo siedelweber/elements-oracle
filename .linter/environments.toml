@@ -1,4 +1,4 @@
-# Environment names, kinds, reserved kinds, and extensions from peer-network-rs commit 05e3fa1918f785c87052e0bd28e0a92ee3126157.
+# Environment names, kinds, reserved kinds, and extensions from peer-network-rs commit da52d3427095361b3efff85ec5e1af0032423129.
 namespace = "org.peer-network.elements-oracle.linter.environments"
 version = [1, 0, 0]
 
