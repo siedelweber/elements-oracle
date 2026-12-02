@@ -34,7 +34,7 @@
 
 ## How it grows · `sec:practice:growth`
 
-**Outlook (From meaning to implementation)** · `outlook:practice:development-order` All domains grow through concepts, designs and guides (`rule:practice:development-order`). Completion means more than files existing (`crit:practice:finished-set`). Document homes and the open code layout are in (`fact:practice:document-homes`) and (`open:practice:code-home`). These two documents introduce that work; they finish none of its stages.
+**Outlook (From meaning to implementation)** · `outlook:practice:development-order` All domains grow through concepts, designs and guides (`rule:practice:development-order`). Completion means more than files existing (`crit:practice:finished-set`). Document homes are fixed by (`dec:practice:concept-homes`); the code layout remains (`open:practice:code-home`). These two documents introduce that work; they finish none of its stages.
 
 **Note (Changing this repository)** · `rem:practice:contributing-route` [CONTRIBUTING.md](CONTRIBUTING.md) explains how to change the work while keeping its reasons visible (`guide:practice:contributing`). The insight in [AGENTS.md](AGENTS.md), that choosing a statement's kind is part of understanding it, applies to this prose as much as to the domain documents (`intuit:foundation:kind-is-the-thinking`).
 

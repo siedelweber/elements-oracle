@@ -22,9 +22,11 @@
 
 **Example (A set's entry document)** · `ex:practice:finished-set` A concept entry names the reading, evaluation and chain concepts, cites their shared boundaries, and records that their kinds, links and arguments were examined. An open code-layout choice names its owner and the work it holds. This supplies the record required by (`rule:practice:completion-record`), without claiming that the open choice was decided.
 
-**Fact (Declared document homes)** · `fact:practice:document-homes` [.linter/owners.toml](.linter/owners.toml) admits docs/ for documents and adr/ for records. Concepts, designs and domain guides can live under docs/; adoption decisions can live under adr/ (`rule:practice:invariant-adoption`). It declares no code subtree; finer layout remains (`open:practice:code-home`).
+**Fact (Declared document homes)** · `fact:practice:document-homes` [.linter/owners.toml](.linter/owners.toml) admits docs/ for documents and adr/ for records. Concepts, designs and domain guides can live under docs/; adoption decisions can live under adr/ (`rule:practice:invariant-adoption`). It declares no code subtree; the concept homes are (`dec:practice:concept-homes`) and the code home remains (`open:practice:code-home`).
 
-**Open Question (Code and finer layout)** · `open:practice:code-home` The repository owner still has to choose document subdirectories and the code home (`fact:practice:document-homes`). Before the first crate, establish its path ownership and Rust comment/test-policy coverage. Clean policies over no code show no such coverage (`obs:practice:linter-boundary`). A path outside the partitions fails the check; the check does not choose its home.
+**Decision (Concept documents' homes)** · `dec:practice:concept-homes` The oracle concept lives in docs/concepts/oracle/ and the development-chain concept in docs/concepts/devchain/. The oracle's law lives beneath its domain in docs/concepts/oracle/law/. Each set has README.md as its entry and the other documents beside it. Navigation cites statement labels, so moving a file changes no reference (`rule:practice:label-stability`). These homes refine (`fact:practice:document-homes`); the code home remains open in (`open:practice:code-home`).
+
+**Open Question (Code home)** · `open:practice:code-home` The repository owner still has to choose the code home (`fact:practice:document-homes`). Before the first crate, establish its path ownership and Rust comment/test-policy coverage. Clean policies over no code show no such coverage (`obs:practice:linter-boundary`). A path outside the partitions fails the check; the check does not choose its home.
 
 ## Give the reason a home · `sec:practice:statement-homes`
 
