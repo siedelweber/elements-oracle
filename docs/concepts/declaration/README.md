@@ -8,7 +8,7 @@
 
 **Argument (A separate construction subject)** · `arg:keydeclare:home` A declaration can accompany a token transaction without constructing a marker or operating a chain; placing it under either subject would suggest a dependency that its meaning does not have (`def:oraclelaw:declaration`), (`[PEERNETWORK-tab:devnet:wire-operations]`). The separate subject also keeps effectful construction out of evaluation and reading, as required by (`dec:composition:operations`). Its directory is recorded by (`dec:keydeclare:home`).
 
-**Preview (From the output to the attempt)** · `preview:keydeclare:route` The form, recognition and interpretation boundary are stated here in (`recall:keydeclare:form`), (`def:keydeclare:decoder`) and (`proposal:keydeclare:pairing`). The operation's identity, preparation, signing and outcomes are in (`proposal:keydeclare:operation-contract`). The open admissions are collected at (`open:keydeclare:alignment`), (`open:keydeclare:signing`) and (`open:keydeclare:adapter`).
+**Preview (From the output to the attempt)** · `preview:keydeclare:route` The form, recognition and interpretation boundary are stated here in (`recall:keydeclare:form`), (`def:keydeclare:decoder`) and (`proposal:keydeclare:pairing`). The operation's identity, preparation, signing and outcomes are in (`proposal:keydeclare:operation-contract`). The open admissions are collected at (`open:keydeclare:alignment`), (`open:keydeclare:signing`) and (`open:keydeclare:adapter`). The design of the recognition interface and construction boundary begins at (`plan:ddeclare:design`).
 
 ## The word on the chain · `sec:keydeclare:family`
 
