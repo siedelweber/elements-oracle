@@ -26,6 +26,8 @@
 
 **Decision (Concept documents' homes)** · `dec:practice:concept-homes` The oracle concept lives in docs/concepts/oracle/ and the development-chain concept in docs/concepts/devchain/. The oracle's law lives beneath its domain in docs/concepts/oracle/law/. Each set has README.md as its entry and the other documents beside it. Navigation cites statement labels, so moving a file changes no reference (`rule:practice:label-stability`). These homes refine (`fact:practice:document-homes`); the code home remains open in (`open:practice:code-home`).
 
+**Decision (Design documents' homes)** · `dec:practice:design-homes` The oracle design lives in docs/designs/oracle/ and the development-chain design in docs/designs/devchain/, each with README.md as its entry and the other documents beside it. Evaluation and reading realize the law within the oracle design rather than a separate design set. These homes follow the domain boundaries of (`dec:practice:concept-homes`) and the stage distinction in (`def:practice:document-stages`); they choose no code home (`open:practice:code-home`).
+
 **Open Question (Code home)** · `open:practice:code-home` The repository owner still has to choose the code home (`fact:practice:document-homes`). Before the first crate, establish its path ownership and Rust comment/test-policy coverage. Clean policies over no code show no such coverage (`obs:practice:linter-boundary`). A path outside the partitions fails the check; the check does not choose its home.
 
 ## Give the reason a home · `sec:practice:statement-homes`
