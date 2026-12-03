@@ -2,7 +2,7 @@
 
 **Goal (An answer with its reasons)** · `goal:practice:answer-with-reasons` Elements Oracle is a planned set of Rust libraries for establishing what an oracle says on an Elements chain and reading the documents that publish it. The aim is an answer whose evidence, interpretation and limits can be examined separately; the distinction in (`expl:practice:two-questions`) gives that aim its shape.
 
-**Fact (Present state)** · `fact:practice:present-state` This repository contains its documentary foundation, concept documents under docs/concepts/, licences and label-checking declarations. No oracle library or development-chain service has been built or released here. The package names in (`proposal:practice:crate-plan`) describe intended responsibilities, not available APIs.
+**Fact (Present state)** · `fact:practice:present-state` This repository contains its documentary foundation, concept documents under docs/concepts/, licences and label-checking declarations. Of the planned libraries, only the reading's value core has been written, in oracle-reading-types and oracle-reading under packages/ (`reg:rguide:crates`); it calculates over supplied values and reads no documents. No complete oracle library or development-chain service has been built or released here, and the rest of (`proposal:practice:crate-plan`) describes intended responsibilities, not available APIs.
 
 ## Two questions · `sec:practice:two-questions`
 

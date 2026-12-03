@@ -5,7 +5,7 @@ root_owner = "ELEMENTSORACLE"
 owners = ["ELEMENTSORACLE", "PEERNETWORK"]
 imports = [{ owner = "PEERNETWORK", registry = ".linter/imports/peer-network.toml" }]
 partitions = [
-  { name = "root", owner = "ELEMENTSORACLE", pattern = '( %s".gitignore" / %s"Cargo.toml" / %s"rust-toolchain.toml" / %s"LICENSE-CODE" / %s"LICENSE-DOCS" / %s"AGENTS.md" / %s"CONTRIBUTING.md" / %s"README.md" )' },
+  { name = "root", owner = "ELEMENTSORACLE", pattern = '( %s".gitignore" / %s"Cargo.toml" / %s"Cargo.lock" / %s"rust-toolchain.toml" / %s"LICENSE-CODE" / %s"LICENSE-DOCS" / %s"AGENTS.md" / %s"CONTRIBUTING.md" / %s"README.md" )' },
   { name = "packages", owner = "ELEMENTSORACLE", pattern = '%s"packages/" *VCHAR' },
   { name = "declarations", owner = "ELEMENTSORACLE", pattern = '%s".linter/" *VCHAR' },
   { name = "records", owner = "ELEMENTSORACLE", pattern = '%s"adr/" *VCHAR' },
