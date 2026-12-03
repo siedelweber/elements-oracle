@@ -32,7 +32,7 @@
 
 **Definition (Complete transition)** · `def:oracleanswers:fold` A fold transition initializes complete new rows, adds positive increments to old-token amounts and replaces each changed list of set names as a whole. Rows not named by a change retain their values (`def:oracleanswers:state`). This operation describes the public prefix without reopening the chain evidence that produced it.
 
-**Requirement (No partially advanced fold)** · `req:oracleanswers:atomic-fold` Check predecessor, new/old domains, order, disjointness and canonical nonempty changes before exposing the new fold state (`def:oracleanswers:fold`).
+**Requirement (No partially advanced fold)** · `req:oracleanswers:atomic-fold` Check predecessor, new/old domains, order, disjointness and canonical changes before exposing the new fold state (`def:oracleanswers:fold`). Require a nonempty Origin domain, positive listed increments and each listed replacement to differ from the old list (`def:oracledocs:origin`). An Entry may have all three change lists empty, because every later valid movement extends the vector by an entry; its nonzero word still advances the prefix (`def:oracledocs:entry`), (`cor:oraclelaw:prefix`).
 
 **Counterexample (Equal unions are not equal rows)** · `cex:oracleanswers:grouping` Different sorted lists of KeySet names can have equal declared-word unions but still require a whole-list replacement, so expanding and comparing unions loses the chosen document meaning (`def:oracleanswers:fold`).
 
