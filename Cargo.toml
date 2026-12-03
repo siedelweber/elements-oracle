@@ -1,5 +1,5 @@
 [workspace]
-members = ["packages/oracle-reading-types", "packages/oracle-reading"]
+members = ["packages/oracle-reading-types", "packages/oracle-reading", "packages/elements-witness-types", "packages/elements-oracle"]
 resolver = "3"
 
 [workspace.package]
