@@ -448,7 +448,7 @@ fn nonnegative_magnitude<'a>(
     Ok((sign == Sign::Positive || significant.is_empty()).then_some(magnitude))
 }
 
-fn compare_role(
+pub(crate) fn compare_role(
     actual: &[u8; 32],
     expected: &[u8; 32],
     budget: &mut LocalBudget,

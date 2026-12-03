@@ -1,4 +1,12 @@
-//! Invocation accounting for supplied values and owned results (´def:winputs:budget´) (´alg:ftotals:account´).
+//! Invocation accounting for supplied values and owned results, and supplied declaration recognition (´def:winputs:budget´) (´alg:ftotals:account´) (´def:dgrecognize:scope´).
+
+use core::mem::size_of;
+use core::ptr;
+use elements_witness_types::{OutputSubject, TransactionId};
+
+use crate::predicates::{
+    self, DeclarationResult, FamilyObservation, MissingOperand, Refused, Unable,
+};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct LocalCeilings {
@@ -188,14 +196,269 @@ impl LocalBudget {
     }
 }
 
+#[derive(Clone, Copy, Debug)]
+pub struct SuppliedDeclarationRequest<'a, B> {
+    pub basis: &'a B,
+    pub transaction: TransactionId,
+    pub subject: OutputSubject,
+    pub observation: Option<FamilyObservation>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct FamilyVersion {
+    pub major: u64,
+    pub minor: u64,
+    pub patch: u64,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct SuppliedDeclarationMatch {
+    version: FamilyVersion,
+    word: [u8; 32],
+}
+
+impl SuppliedDeclarationMatch {
+    pub const fn version(&self) -> &FamilyVersion {
+        &self.version
+    }
+
+    pub const fn word(&self) -> &[u8; 32] {
+        &self.word
+    }
+
+    pub const fn namespace(&self) -> &'static [u8; 8] {
+        b"o.pn.t.k"
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum SuppliedDeclarationOutcome {
+    Matched(SuppliedDeclarationMatch),
+    NoDeclaration,
+    Refused(Refused),
+    Unable(Unable),
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct SuppliedDeclarationAnswer<'r, 'a, B> {
+    request: &'r SuppliedDeclarationRequest<'a, B>,
+    usage: LocalUsage,
+    outcome: SuppliedDeclarationOutcome,
+}
+
+impl<'r, 'a, B> SuppliedDeclarationAnswer<'r, 'a, B> {
+    pub const fn request(&self) -> &'r SuppliedDeclarationRequest<'a, B> {
+        self.request
+    }
+
+    pub const fn usage(&self) -> LocalUsage {
+        self.usage
+    }
+
+    pub const fn outcome(&self) -> SuppliedDeclarationOutcome {
+        self.outcome
+    }
+}
+
+fn same_declaration_grounds<B>(
+    answer: &SuppliedDeclarationAnswer<'_, '_, B>,
+    request: &SuppliedDeclarationRequest<'_, B>,
+) -> bool {
+    if !ptr::eq(answer.request, request) {
+        return false;
+    }
+    let SuppliedDeclarationOutcome::Matched(found) = answer.outcome else {
+        return true;
+    };
+    let Some(FamilyObservation::FamilyFields(fields)) = request.observation else {
+        return false;
+    };
+    found.version
+        == FamilyVersion {
+            major: fields.major,
+            minor: fields.minor,
+            patch: fields.patch,
+        }
+        && found.word == fields.value
+        && fields.family == predicates::Family::Key
+}
+
+fn make_declaration_answer<'r, 'a, B>(
+    request: &'r SuppliedDeclarationRequest<'a, B>,
+    retained: &'r SuppliedDeclarationRequest<'a, B>,
+    usage: LocalUsage,
+    outcome: SuppliedDeclarationOutcome,
+) -> SuppliedDeclarationAnswer<'r, 'a, B> {
+    let answer = SuppliedDeclarationAnswer {
+        request: retained,
+        usage,
+        outcome,
+    };
+    // (´inv:oracleanswers:grounds´)
+    debug_assert!(same_declaration_grounds(&answer, request));
+    answer
+}
+
+fn declaration_input_bytes<B>(
+    request: &SuppliedDeclarationRequest<'_, B>,
+) -> Result<usize, MeterFault> {
+    let sizes = [
+        32usize,
+        32,
+        8,
+        1,
+        match request.observation {
+            None => 0,
+            Some(FamilyObservation::NotFamily) => 1,
+            Some(FamilyObservation::FamilyFields(_)) => 58,
+        },
+    ];
+    sizes.into_iter().try_fold(0usize, |total, size| {
+        total
+            .checked_add(size)
+            .ok_or(MeterFault::Unrepresentable(Dimension::InputBytes))
+    })
+}
+
+// Copies of the concrete roles, one request and answer, observation, match,
+// budget, predicate result and fixed locals fit below this sum plus its
+// 256-byte call-frame margin (´alg:dgvalues:charge´).
+fn declaration_stack_bound<B>() -> Result<usize, MeterFault> {
+    let sizes = [
+        size_of::<SuppliedDeclarationRequest<'_, B>>(),
+        size_of::<SuppliedDeclarationAnswer<'_, '_, B>>(),
+        size_of::<FamilyObservation>(),
+        size_of::<SuppliedDeclarationMatch>(),
+        size_of::<FamilyVersion>(),
+        size_of::<LocalBudget>(),
+        size_of::<TransactionId>(),
+        size_of::<OutputSubject>(),
+        size_of::<DeclarationResult>(),
+        256,
+    ];
+    sizes.into_iter().try_fold(0usize, |total, size| {
+        total
+            .checked_add(size)
+            .ok_or(MeterFault::Unrepresentable(Dimension::TemporaryBytes))
+    })
+}
+
+pub fn recognize_supplied_declaration<'r, 'a, B>(
+    request: &'r SuppliedDeclarationRequest<'a, B>,
+    ceilings: LocalCeilings,
+) -> SuppliedDeclarationAnswer<'r, 'a, B> {
+    let mut budget = LocalBudget::new(ceilings);
+    recognize_supplied_declaration_with_budget(request, &mut budget)
+}
+
+pub(crate) fn recognize_supplied_declaration_with_budget<'r, 'a, B>(
+    request: &'r SuppliedDeclarationRequest<'a, B>,
+    budget: &mut LocalBudget,
+) -> SuppliedDeclarationAnswer<'r, 'a, B> {
+    let outcome = recognize_declaration_inner(request, budget);
+    make_declaration_answer(request, request, budget.usage(), outcome)
+}
+
+fn recognize_declaration_inner<B>(
+    request: &SuppliedDeclarationRequest<'_, B>,
+    budget: &mut LocalBudget,
+) -> SuppliedDeclarationOutcome {
+    let mut run = || -> Result<SuppliedDeclarationOutcome, Unable> {
+        let input = declaration_input_bytes(request).map_err(Unable::from)?;
+        budget.input(input).map_err(Unable::from)?;
+        let bound = declaration_stack_bound::<B>().map_err(Unable::from)?;
+        budget.reserve_temp(bound).map_err(Unable::from)?;
+        let outcome = calculate_declaration(request, budget);
+        budget.release_temp(bound);
+        outcome
+    };
+    match run() {
+        Ok(outcome) => outcome,
+        Err(unable) => SuppliedDeclarationOutcome::Unable(unable),
+    }
+}
+
+/// # Panics
+///
+/// Panics only if the existing declaration predicate reports a word for a
+/// non-family observation, which its own contract cannot arrange.
+fn calculate_declaration<B>(
+    request: &SuppliedDeclarationRequest<'_, B>,
+    budget: &mut LocalBudget,
+) -> Result<SuppliedDeclarationOutcome, Unable> {
+    budget.reserve_work(1).map_err(Unable::from)?;
+    if !predicates::compare_role(
+        request.transaction.as_bytes(),
+        request.subject.transaction.as_bytes(),
+        budget,
+    )
+    .map_err(Unable::from)?
+    {
+        return Ok(SuppliedDeclarationOutcome::Refused(
+            Refused::ConflictingSubject,
+        ));
+    }
+    budget.reserve_work(1).map_err(Unable::from)?;
+    let Some(observation) = request.observation.as_ref() else {
+        return Ok(SuppliedDeclarationOutcome::Unable(Unable::MissingOperand(
+            MissingOperand::FamilyObservation,
+        )));
+    };
+    budget
+        .reserve_work(size_of::<FamilyObservation>())
+        .map_err(Unable::from)?;
+    let observation = *observation;
+    let declared = predicates::declaration(observation, budget).map_err(Unable::from)?;
+    budget.reserve_work(1).map_err(Unable::from)?;
+    match declared {
+        DeclarationResult::NoDeclaration => Ok(SuppliedDeclarationOutcome::NoDeclaration),
+        DeclarationResult::Word(word) => {
+            budget.reserve_work(25).map_err(Unable::from)?;
+            let FamilyObservation::FamilyFields(fields) = observation else {
+                unreachable!("word without family fields")
+            };
+            Ok(SuppliedDeclarationOutcome::Matched(
+                SuppliedDeclarationMatch {
+                    version: FamilyVersion {
+                        major: fields.major,
+                        minor: fields.minor,
+                        patch: fields.patch,
+                    },
+                    word,
+                },
+            ))
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::predicates::{
-        Family, FamilyFields, FamilyObservation, LocalOutcome, LocalRequest, LocalValue, Query,
-        Unable, candidate, qualify, qualify_with_budget,
+        AssumedFixtureBasis, Family, FamilyFields, FamilyObservation, LocalOutcome, LocalRequest,
+        LocalValue, Query, Unable, candidate, qualify, qualify_with_budget,
     };
-    use elements_witness_types::TransactionId;
+    use elements_witness_types::{BlockHash, TransactionId};
+
+    fn declaration_ceilings() -> LocalCeilings {
+        LocalCeilings {
+            input_bytes: u64::MAX,
+            work_units: u64::MAX,
+            temporary_bytes: u64::MAX,
+            resident_bytes: u64::MAX,
+            output_bytes: u64::MAX,
+        }
+    }
+
+    fn key(major: u64, minor: u64, patch: u64, word: [u8; 32]) -> FamilyObservation {
+        FamilyObservation::FamilyFields(FamilyFields {
+            family: Family::Key,
+            major,
+            minor,
+            patch,
+            value: word,
+        })
+    }
 
     /// ´test:unit:meter-keeps-exhaustion-separate´
     #[test]
@@ -298,5 +561,352 @@ mod tests {
             budget.reserve_work(1),
             Err(MeterFault::Unrepresentable(Dimension::WorkUnits))
         );
+    }
+
+    /// ´test:unit:supplied-declaration-retains-subject´
+    #[test]
+    fn supplied_declaration_retains_subject() {
+        // (´verif:dgvalues:subjects´)
+        let claims = ["output association", "branch applicability"];
+        let first = AssumedFixtureBasis::assume(BlockHash::from_bytes([1; 32]), &claims);
+        let second = AssumedFixtureBasis::assume(BlockHash::from_bytes([2; 32]), &claims);
+        let transaction = TransactionId::from_bytes([3; 32]);
+        let original = SuppliedDeclarationRequest {
+            basis: &first,
+            transaction,
+            subject: OutputSubject::new(transaction, 4),
+            observation: Some(key(0, 0, 0, [5; 32])),
+        };
+        let answer = recognize_supplied_declaration(&original, declaration_ceilings());
+        assert!(ptr::eq(answer.request(), &original));
+        assert!(ptr::eq(answer.request().basis, &first));
+        assert_eq!(answer.request().subject.index, 4);
+        assert!(matches!(
+            answer.outcome(),
+            SuppliedDeclarationOutcome::Matched(_)
+        ));
+
+        let other_branch = SuppliedDeclarationRequest {
+            basis: &second,
+            ..original
+        };
+        let branch_answer = recognize_supplied_declaration(&other_branch, declaration_ceilings());
+        assert!(ptr::eq(branch_answer.request(), &other_branch));
+        assert!(ptr::eq(branch_answer.request().basis, &second));
+        assert!(matches!(
+            branch_answer.outcome(),
+            SuppliedDeclarationOutcome::Matched(_)
+        ));
+
+        let other_output = SuppliedDeclarationRequest {
+            subject: OutputSubject::new(transaction, 9),
+            ..original
+        };
+        let output_answer = recognize_supplied_declaration(&other_output, declaration_ceilings());
+        assert!(ptr::eq(output_answer.request(), &other_output));
+        assert_eq!(output_answer.request().subject.index, 9);
+
+        let conflict = SuppliedDeclarationRequest {
+            subject: OutputSubject::new(TransactionId::from_bytes([4; 32]), 4),
+            ..original
+        };
+        assert_eq!(
+            recognize_supplied_declaration(&conflict, declaration_ceilings()).outcome(),
+            SuppliedDeclarationOutcome::Refused(Refused::ConflictingSubject)
+        );
+    }
+
+    /// # Panics
+    ///
+    /// Panics only if an accepted Key version does not match, which the
+    /// declaration predicate cannot arrange.
+    /// ´test:unit:supplied-declaration-retains-version-and-word´
+    #[test]
+    fn supplied_declaration_retains_version_and_word() {
+        // (´verif:dgvalues:versions´)
+        let claims = ["output association", "branch applicability"];
+        let basis = AssumedFixtureBasis::assume(BlockHash::from_bytes([1; 32]), &claims);
+        let transaction = TransactionId::from_bytes([3; 32]);
+        let word = core::array::from_fn(|i| i as u8);
+        let request = SuppliedDeclarationRequest {
+            basis: &basis,
+            transaction,
+            subject: OutputSubject::new(transaction, 6),
+            observation: Some(key(0, 0, 0, word)),
+        };
+        for patch in [0, u64::MAX] {
+            let current = SuppliedDeclarationRequest {
+                observation: Some(key(0, 0, patch, word)),
+                ..request
+            };
+            let SuppliedDeclarationOutcome::Matched(found) =
+                recognize_supplied_declaration(&current, declaration_ceilings()).outcome()
+            else {
+                panic!("accepted key version did not match")
+            };
+            assert_eq!(
+                found.version(),
+                &FamilyVersion {
+                    major: 0,
+                    minor: 0,
+                    patch
+                }
+            );
+            assert_eq!(found.word(), &word);
+            assert_eq!(found.namespace(), b"o.pn.t.k");
+        }
+        for (major, minor) in [(1, 0), (0, 1)] {
+            let current = SuppliedDeclarationRequest {
+                observation: Some(key(major, minor, 0, word)),
+                ..request
+            };
+            assert_eq!(
+                recognize_supplied_declaration(&current, declaration_ceilings()).outcome(),
+                SuppliedDeclarationOutcome::NoDeclaration
+            );
+        }
+        let burn = SuppliedDeclarationRequest {
+            observation: Some(FamilyObservation::FamilyFields(FamilyFields {
+                family: Family::Burn,
+                major: 0,
+                minor: 0,
+                patch: 0,
+                value: word,
+            })),
+            ..request
+        };
+        assert_eq!(
+            recognize_supplied_declaration(&burn, declaration_ceilings()).outcome(),
+            SuppliedDeclarationOutcome::NoDeclaration
+        );
+    }
+
+    /// ´test:unit:supplied-declaration-distinguishes-outcomes´
+    #[test]
+    fn supplied_declaration_distinguishes_outcomes() {
+        // (´verif:dgvalues:outcomes´)
+        let claims = ["output association", "branch applicability"];
+        let basis = AssumedFixtureBasis::assume(BlockHash::from_bytes([1; 32]), &claims);
+        let transaction = TransactionId::from_bytes([3; 32]);
+        let request = SuppliedDeclarationRequest {
+            basis: &basis,
+            transaction,
+            subject: OutputSubject::new(transaction, 3),
+            observation: Some(FamilyObservation::NotFamily),
+        };
+        let negative = recognize_supplied_declaration(&request, declaration_ceilings());
+        assert_eq!(
+            negative.outcome(),
+            SuppliedDeclarationOutcome::NoDeclaration
+        );
+        assert!(ptr::eq(negative.request(), &request));
+        assert_eq!(negative.usage().input_bytes, 74);
+
+        let missing = SuppliedDeclarationRequest {
+            observation: None,
+            ..request
+        };
+        let unable = recognize_supplied_declaration(&missing, declaration_ceilings());
+        assert_eq!(
+            unable.outcome(),
+            SuppliedDeclarationOutcome::Unable(Unable::MissingOperand(
+                MissingOperand::FamilyObservation
+            ))
+        );
+        assert!(ptr::eq(unable.request(), &missing));
+        assert_eq!(unable.usage().input_bytes, 73);
+
+        let second = SuppliedDeclarationRequest {
+            subject: OutputSubject::new(transaction, 7),
+            observation: Some(key(0, 0, 0, [9; 32])),
+            ..request
+        };
+        let matched = recognize_supplied_declaration(&second, declaration_ceilings());
+        assert!(ptr::eq(matched.request(), &second));
+        assert!(matches!(
+            matched.outcome(),
+            SuppliedDeclarationOutcome::Matched(_)
+        ));
+    }
+
+    /// ´test:unit:supplied-declaration-shares-budget´
+    #[test]
+    fn supplied_declaration_shares_budget() {
+        // (´verif:dgvalues:budget´)
+        let claims = ["output association", "branch applicability"];
+        let basis = AssumedFixtureBasis::assume(BlockHash::from_bytes([1; 32]), &claims);
+        let transaction = TransactionId::from_bytes([3; 32]);
+        let request = SuppliedDeclarationRequest {
+            basis: &basis,
+            transaction,
+            subject: OutputSubject::new(transaction, 4),
+            observation: Some(key(0, 0, 0, [8; 32])),
+        };
+        let generous = declaration_ceilings();
+        let normal = recognize_supplied_declaration(&request, generous);
+        assert!(matches!(
+            normal.outcome(),
+            SuppliedDeclarationOutcome::Matched(_)
+        ));
+        assert_eq!(normal.usage().input_bytes, 131);
+        assert_eq!(normal.usage().temporary_bytes, 0);
+        assert_eq!(normal.usage().resident_bytes, 0);
+        assert_eq!(normal.usage().output_bytes, 0);
+        let no_input = LocalCeilings {
+            input_bytes: 130,
+            ..generous
+        };
+        assert_eq!(
+            recognize_supplied_declaration(&request, no_input).outcome(),
+            SuppliedDeclarationOutcome::Unable(Unable::ExhaustedDimension(Dimension::InputBytes))
+        );
+        let no_temp = LocalCeilings {
+            temporary_bytes: 0,
+            ..generous
+        };
+        assert_eq!(
+            recognize_supplied_declaration(&request, no_temp).outcome(),
+            SuppliedDeclarationOutcome::Unable(Unable::ExhaustedDimension(
+                Dimension::TemporaryBytes
+            ))
+        );
+        let no_work = LocalCeilings {
+            work_units: 0,
+            ..generous
+        };
+        assert_eq!(
+            recognize_supplied_declaration(&request, no_work).outcome(),
+            SuppliedDeclarationOutcome::Unable(Unable::ExhaustedDimension(Dimension::WorkUnits))
+        );
+        let late_work = LocalCeilings {
+            work_units: normal.usage().work_units - 1,
+            ..generous
+        };
+        let late = recognize_supplied_declaration(&request, late_work);
+        assert_eq!(
+            late.outcome(),
+            SuppliedDeclarationOutcome::Unable(Unable::ExhaustedDimension(Dimension::WorkUnits))
+        );
+        assert_eq!(late.usage().temporary_bytes, 0);
+
+        let mut shared = LocalBudget::new(LocalCeilings {
+            input_bytes: 3 + 131 + 130,
+            temporary_bytes: declaration_stack_bound::<AssumedFixtureBasis<'_>>().unwrap() as u64
+                + 7,
+            ..generous
+        });
+        shared.input(3).unwrap();
+        shared.reserve_work(5).unwrap();
+        shared.reserve_temp(7).unwrap();
+        let first = recognize_supplied_declaration_with_budget(&request, &mut shared);
+        assert!(matches!(
+            first.outcome(),
+            SuppliedDeclarationOutcome::Matched(_)
+        ));
+        assert_eq!(first.usage().input_bytes, 134);
+        assert_eq!(first.usage().temporary_bytes, 7);
+        assert_eq!(
+            first.usage().temporary_high_water,
+            shared.ceilings().temporary_bytes
+        );
+        let second = recognize_supplied_declaration_with_budget(&request, &mut shared);
+        assert_eq!(
+            second.outcome(),
+            SuppliedDeclarationOutcome::Unable(Unable::ExhaustedDimension(Dimension::InputBytes))
+        );
+        assert_eq!(second.usage().input_bytes, 134);
+        assert_eq!(second.usage().temporary_bytes, 7);
+        assert_eq!(second.usage().work_units, first.usage().work_units);
+        assert_eq!(
+            second.usage().temporary_high_water,
+            first.usage().temporary_high_water
+        );
+
+        let mut overflow = LocalBudget::new(generous);
+        overflow.usage.work_units = u64::MAX;
+        let over = recognize_supplied_declaration_with_budget(&request, &mut overflow);
+        assert_eq!(
+            over.outcome(),
+            SuppliedDeclarationOutcome::Unable(Unable::UnrepresentableCharge(Dimension::WorkUnits))
+        );
+        assert_eq!(over.usage().temporary_bytes, 0);
+    }
+
+    /// ´test:unit:supplied-declaration-checks-local-grounds´
+    #[test]
+    fn supplied_declaration_checks_local_grounds() {
+        // (´verif:dgvalues:assertion´)
+        let claims = ["output association", "branch applicability"];
+        let basis = AssumedFixtureBasis::assume(BlockHash::from_bytes([1; 32]), &claims);
+        let transaction = TransactionId::from_bytes([3; 32]);
+        let word = [7; 32];
+        let request = SuppliedDeclarationRequest {
+            basis: &basis,
+            transaction,
+            subject: OutputSubject::new(transaction, 2),
+            observation: Some(key(0, 0, 4, word)),
+        };
+        let other = SuppliedDeclarationRequest {
+            subject: OutputSubject::new(transaction, 3),
+            ..request
+        };
+        let matched = SuppliedDeclarationOutcome::Matched(SuppliedDeclarationMatch {
+            version: FamilyVersion {
+                major: 0,
+                minor: 0,
+                patch: 4,
+            },
+            word,
+        });
+        let usage = LocalUsage::default();
+        let wrong_request = SuppliedDeclarationAnswer {
+            request: &other,
+            usage,
+            outcome: matched,
+        };
+        assert!(!same_declaration_grounds(&wrong_request, &request));
+        let wrong_version = SuppliedDeclarationOutcome::Matched(SuppliedDeclarationMatch {
+            version: FamilyVersion {
+                major: 0,
+                minor: 0,
+                patch: 5,
+            },
+            word,
+        });
+        let wrong_word = SuppliedDeclarationOutcome::Matched(SuppliedDeclarationMatch {
+            version: FamilyVersion {
+                major: 0,
+                minor: 0,
+                patch: 4,
+            },
+            word: [6; 32],
+        });
+        for outcome in [wrong_version, wrong_word] {
+            assert!(!same_declaration_grounds(
+                &SuppliedDeclarationAnswer {
+                    request: &request,
+                    usage,
+                    outcome
+                },
+                &request
+            ));
+        }
+        #[cfg(debug_assertions)]
+        {
+            assert!(
+                std::panic::catch_unwind(|| {
+                    make_declaration_answer(&request, &other, usage, matched)
+                })
+                .is_err()
+            );
+            for outcome in [wrong_version, wrong_word] {
+                assert!(
+                    std::panic::catch_unwind(|| {
+                        make_declaration_answer(&request, &request, usage, outcome)
+                    })
+                    .is_err()
+                );
+            }
+        }
     }
 }
