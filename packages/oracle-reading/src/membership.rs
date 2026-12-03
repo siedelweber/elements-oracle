@@ -11,46 +11,42 @@ pub(crate) fn contains<B>(
     prepared: &mut Prepared<'_, '_, B>,
     budget: &mut MembershipBudget,
 ) -> Result<bool, Exhausted> {
-    budget.work(
-        prepared
-            .memo
-            .len()
-            .checked_add(1)
-            .and_then(|n| n.checked_mul(65))
-            .ok_or(Exhausted)?,
-    )?;
+    budget.ordered(prepared.memo.len(), 64, 0)?;
     if let Some(value) = prepared.memo.get(&(asset, word)) {
         return Ok(*value);
     }
+    budget.ordered(prepared.rows.len(), 32, 0)?;
     let row_names = prepared
         .rows
         .get(&asset)
         .copied()
         .flatten()
         .map_or(&[][..], |row| row.sets);
+    budget.ordered(prepared.incidence.len(), 32, 0)?;
     let word_names = prepared.incidence.get(&word).map_or(&[][..], Vec::as_slice);
     let (shorter, longer) = if row_names.len() <= word_names.len() {
         (row_names, word_names)
     } else {
         (word_names, row_names)
     };
-    let work = shorter
-        .len()
-        .checked_mul(
-            longer
-                .len()
-                .checked_mul(33)
-                .and_then(|n| n.checked_add(1))
-                .ok_or(Exhausted)?,
-        )
-        .ok_or(Exhausted)?;
-    budget.work(work)?;
-    let value = shorter
-        .iter()
-        .any(|name| longer.binary_search(name).is_ok());
+    let mut value = false;
+    for name in shorter {
+        budget.work(1)?;
+        budget.ordered(longer.len(), 32, 0)?;
+        if longer.binary_search(name).is_ok() {
+            value = true;
+            break;
+        }
+    }
+    budget.ordered(
+        prepared.memo.len(),
+        64,
+        core::mem::size_of::<((TokenAsset, DeclaredWord), bool)>(),
+    )?;
+    let reservation = prepared.reservation.checked_add(256).ok_or(Exhausted)?;
     budget.reserve_temp(256)?;
     prepared.memo.insert((asset, word), value);
-    prepared.reservation += 256;
+    prepared.reservation = reservation;
     Ok(value)
 }
 
@@ -142,7 +138,7 @@ mod tests {
         let before: MembershipUsage = budget.usage();
         assert_eq!(contains(a, d, &mut prepared, &mut budget), Ok(true));
         assert_eq!(budget.usage().temporary_bytes, before.temporary_bytes);
-        assert!(budget.usage().work_units > before.work_units);
+        assert_eq!(budget.usage().work_units - before.work_units, 1_560);
         assert_eq!(contains(b, d, &mut prepared, &mut budget), Ok(false));
         assert_eq!(contains(b, e, &mut prepared, &mut budget), Ok(true));
     }

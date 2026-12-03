@@ -203,27 +203,15 @@ fn build<'a, 'b, B>(
 ) -> Result<Prepared<'a, 'b, B>, PreparationFault> {
     let (coordinate_values, named_values, word) = selected;
     let exhausted = |_| PreparationFault::Unable(UnableNeed::Exhausted);
-    let incidence_entries = named_values
-        .iter()
-        .try_fold(0usize, |n, set| n.checked_add(set.words.len()))
-        .ok_or(PreparationFault::Unable(UnableNeed::Exhausted))?;
-    let maximum_entries = operands
-        .openings
-        .len()
-        .checked_add(operands.q.len())
-        .and_then(|n| n.checked_add(operands.a.len()))
-        .and_then(|n| n.checked_add(operands.words.len()))
-        .and_then(|n| n.checked_add(coordinate_values.len()))
-        .and_then(|n| n.checked_add(named_values.len()))
-        .and_then(|n| n.checked_add(incidence_entries))
-        .ok_or(PreparationFault::Unable(UnableNeed::Exhausted))?;
-    let index_work = maximum_entries
-        .checked_add(1)
-        .and_then(|n| n.checked_mul(65))
-        .ok_or(PreparationFault::Unable(UnableNeed::Exhausted))?;
     let mut openings = BTreeMap::new();
     for opening in operands.openings {
-        budget.work(index_work).map_err(exhausted)?;
+        budget
+            .ordered(
+                openings.len(),
+                32,
+                core::mem::size_of::<(ActorName, TokenAsset)>(),
+            )
+            .map_err(exhausted)?;
         match openings.insert(opening.author, opening.asset) {
             Some(existing) if existing != opening.asset => {
                 return Err(PreparationFault::Refused(
@@ -234,9 +222,10 @@ fn build<'a, 'b, B>(
         }
     }
     let mut acts = BTreeMap::new();
-    let mut catalogue = BTreeSet::new();
     for act in operands.a {
-        budget.work(index_work).map_err(exhausted)?;
+        budget
+            .ordered(acts.len(), 32, core::mem::size_of::<(ActId, ActorName)>())
+            .map_err(exhausted)?;
         if acts
             .insert(act.id, act.author)
             .is_some_and(|existing| existing != act.author)
@@ -245,20 +234,20 @@ fn build<'a, 'b, B>(
                 act.id,
             )));
         }
-        catalogue.insert(act.id);
     }
     let mut new_acts = Vec::new();
     for act in operands.q {
-        budget.work(index_work).map_err(exhausted)?;
-        if acts
-            .insert(act.id, act.author)
-            .is_some_and(|existing| existing != act.author)
-        {
+        budget
+            .ordered(acts.len(), 32, core::mem::size_of::<(ActId, ActorName)>())
+            .map_err(exhausted)?;
+        // A first insertion is an identity outside A and not yet seen in Q.
+        let previous = acts.insert(act.id, act.author);
+        if previous.is_some_and(|existing| existing != act.author) {
             return Err(PreparationFault::Refused(RefusedOperand::ConflictingAct(
                 act.id,
             )));
         }
-        if !catalogue.contains(&act.id) && !new_acts.iter().any(|known: &Act| known.id == act.id) {
+        if previous.is_none() {
             new_acts.push(*act);
         }
     }
@@ -269,7 +258,7 @@ fn build<'a, 'b, B>(
         .chain(operands.a.iter().map(|act| act.author))
         .chain(new_acts.iter().map(|act| act.author))
     {
-        budget.work(index_work).map_err(exhausted)?;
+        budget.ordered(openings.len(), 32, 0).map_err(exhausted)?;
         if !openings.contains_key(&author) {
             return Err(PreparationFault::Refused(RefusedOperand::MissingOpening(
                 author,
@@ -278,30 +267,43 @@ fn build<'a, 'b, B>(
     }
     let mut words = BTreeMap::<ActId, BTreeSet<DeclaredWord>>::new();
     for row in operands.words {
-        budget
-            .work(
-                row.words
-                    .len()
-                    .checked_mul(index_work)
-                    .and_then(|n| n.checked_add(index_work))
-                    .ok_or(PreparationFault::Unable(UnableNeed::Exhausted))?,
-            )
-            .map_err(exhausted)?;
+        for index in 0..row.words.len() {
+            budget
+                .ordered(index, 32, core::mem::size_of::<DeclaredWord>())
+                .map_err(exhausted)?;
+        }
         let value: BTreeSet<_> = row.words.iter().copied().collect();
+        budget.ordered(words.len(), 32, 0).map_err(exhausted)?;
         match words.get(&row.act) {
-            Some(existing) if existing != &value => {
-                return Err(PreparationFault::Refused(RefusedOperand::ConflictingWords(
-                    row.act,
-                )));
+            Some(existing) => {
+                budget
+                    .work(
+                        value
+                            .len()
+                            .checked_mul(33)
+                            .ok_or(PreparationFault::Unable(UnableNeed::Exhausted))?,
+                    )
+                    .map_err(exhausted)?;
+                if existing != &value {
+                    return Err(PreparationFault::Refused(RefusedOperand::ConflictingWords(
+                        row.act,
+                    )));
+                }
             }
-            Some(_) => {}
             None => {
+                budget
+                    .ordered(
+                        words.len(),
+                        32,
+                        core::mem::size_of::<(ActId, BTreeSet<DeclaredWord>)>(),
+                    )
+                    .map_err(exhausted)?;
                 words.insert(row.act, value);
             }
         }
     }
     for act in &new_acts {
-        budget.work(index_work).map_err(exhausted)?;
+        budget.ordered(words.len(), 32, 0).map_err(exhausted)?;
         if !words.contains_key(&act.id) {
             return Err(PreparationFault::Refused(RefusedOperand::MissingWords(
                 act.id,
@@ -311,7 +313,13 @@ fn build<'a, 'b, B>(
     let mut rows = BTreeMap::new();
     for coordinate in coordinate_values {
         let asset = coordinate.asset();
-        budget.work(index_work).map_err(exhausted)?;
+        budget
+            .ordered(
+                rows.len(),
+                32,
+                core::mem::size_of::<(TokenAsset, Option<&NewRow<'_>>)>(),
+            )
+            .map_err(exhausted)?;
         let value = match coordinate {
             Coordinate::Absent(_) => None,
             Coordinate::Present(row) => {
@@ -327,6 +335,14 @@ fn build<'a, 'b, B>(
             let same = match (existing, value) {
                 (None, None) => true,
                 (Some(a), Some(b)) => {
+                    budget
+                        .work(
+                            a.sets
+                                .len()
+                                .checked_mul(32)
+                                .ok_or(PreparationFault::Unable(UnableNeed::Exhausted))?,
+                        )
+                        .map_err(exhausted)?;
                     a.sets == b.sets
                         && amount::compare(a.gross.amount(), b.gross.amount(), budget)
                             .map_err(exhausted)?
@@ -348,8 +364,9 @@ fn build<'a, 'b, B>(
         .chain(operands.a.iter().map(|act| act.author))
         .chain(new_acts.iter().map(|act| act.author))
     {
-        budget.work(index_work).map_err(exhausted)?;
+        budget.ordered(openings.len(), 32, 0).map_err(exhausted)?;
         let asset = openings[&author];
+        budget.ordered(rows.len(), 32, 0).map_err(exhausted)?;
         if !rows.contains_key(&asset) {
             return Err(PreparationFault::Unable(UnableNeed::Coordinate(asset)));
         }
@@ -362,7 +379,6 @@ fn build<'a, 'b, B>(
                     .words
                     .len()
                     .checked_mul(33)
-                    .and_then(|n| n.checked_add(index_work))
                     .ok_or(PreparationFault::Unable(UnableNeed::Exhausted))?,
             )
             .map_err(exhausted)?;
@@ -371,6 +387,22 @@ fn build<'a, 'b, B>(
                 named.name,
             )));
         }
+        budget
+            .ordered(
+                sets.len(),
+                32,
+                core::mem::size_of::<(KeySetName, &[DeclaredWord])>(),
+            )
+            .map_err(exhausted)?;
+        budget
+            .work(
+                named
+                    .words
+                    .len()
+                    .checked_mul(32)
+                    .ok_or(PreparationFault::Unable(UnableNeed::Exhausted))?,
+            )
+            .map_err(exhausted)?;
         if sets
             .insert(named.name, named.words)
             .is_some_and(|old| old != named.words)
@@ -381,8 +413,9 @@ fn build<'a, 'b, B>(
         }
     }
     for row in rows.values().flatten() {
+        budget.work(1).map_err(exhausted)?;
         for name in row.sets {
-            budget.work(index_work).map_err(exhausted)?;
+            budget.ordered(sets.len(), 32, 0).map_err(exhausted)?;
             if !sets.contains_key(name) {
                 return Err(PreparationFault::Unable(UnableNeed::NamedSet(*name)));
             }
@@ -390,18 +423,32 @@ fn build<'a, 'b, B>(
     }
     let mut incidence = BTreeMap::<DeclaredWord, Vec<KeySetName>>::new();
     for (name, declared) in &sets {
+        budget.work(1).map_err(exhausted)?;
         for word in *declared {
-            budget.work(index_work).map_err(exhausted)?;
+            budget
+                .ordered(
+                    incidence.len(),
+                    32,
+                    core::mem::size_of::<(DeclaredWord, Vec<KeySetName>)>(),
+                )
+                .map_err(exhausted)?;
+            budget.work(32).map_err(exhausted)?;
             incidence.entry(*word).or_default().push(*name);
         }
     }
     for names in incidence.values_mut() {
-        let sort_work = names
-            .len()
-            .checked_mul(names.len())
-            .and_then(|n| n.checked_mul(33))
-            .ok_or(PreparationFault::Unable(UnableNeed::Exhausted))?;
-        budget.work(sort_work).map_err(exhausted)?;
+        budget.work(1).map_err(exhausted)?;
+        for _ in 0..names.len() {
+            budget.ordered(names.len(), 32, 0).map_err(exhausted)?;
+        }
+        budget
+            .work(
+                names
+                    .len()
+                    .checked_mul(33)
+                    .ok_or(PreparationFault::Unable(UnableNeed::Exhausted))?,
+            )
+            .map_err(exhausted)?;
         names.sort_unstable();
         names.dedup();
     }

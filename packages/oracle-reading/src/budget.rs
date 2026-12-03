@@ -72,6 +72,36 @@ impl MembershipBudget {
         Ok(())
     }
 
+    /// Charge one ordered search or insertion before touching the index.
+    /// The selected standard-library BTreeMap and BTreeSet layout is assumed to
+    /// have at most 11 keys per node and at least binary fanout. One extra level
+    /// covers a root split. Twelve inspected keys per level, each comparing at
+    /// most `key_bytes` bytes, plus moved entries during insertion, bounds the
+    /// operation. Sorted-slice binary search fits the same comparison bound.
+    /// A different node shape needs a new bound (´cav:rvalues:allocation´).
+    pub(crate) fn ordered(
+        &mut self,
+        entries: usize,
+        key_bytes: usize,
+        moved_entry_bytes: usize,
+    ) -> Result<(), Exhausted> {
+        let mut remaining = entries;
+        let mut levels = 1usize;
+        while remaining > 0 {
+            remaining /= 2;
+            levels = levels.checked_add(1).ok_or(Exhausted)?;
+        }
+        let per_key = key_bytes
+            .checked_add(1)
+            .and_then(|n| n.checked_add(moved_entry_bytes))
+            .ok_or(Exhausted)?;
+        let charge = levels
+            .checked_mul(12)
+            .and_then(|n| n.checked_mul(per_key))
+            .ok_or(Exhausted)?;
+        self.work(charge)
+    }
+
     pub(crate) fn reserve_temp(&mut self, amount: usize) -> Result<(), Exhausted> {
         self.usage.temporary_bytes = Self::add(
             self.usage.temporary_bytes,
@@ -86,7 +116,12 @@ impl MembershipBudget {
     }
 
     pub(crate) fn release_temp(&mut self, amount: usize) {
-        self.usage.temporary_bytes -= u64::try_from(amount).expect("reserved amount fits u64");
+        let amount = u64::try_from(amount).expect("reserved amount fits u64");
+        self.usage.temporary_bytes = self
+            .usage
+            .temporary_bytes
+            .checked_sub(amount)
+            .expect("temporary release exceeds reservation");
     }
 
     pub(crate) fn reserve_resident(&mut self, amount: usize) -> Result<(), Exhausted> {
@@ -103,7 +138,12 @@ impl MembershipBudget {
     }
 
     pub(crate) fn release_resident(&mut self, amount: usize) {
-        self.usage.resident_bytes -= u64::try_from(amount).expect("reserved amount fits u64");
+        let amount = u64::try_from(amount).expect("reserved amount fits u64");
+        self.usage.resident_bytes = self
+            .usage
+            .resident_bytes
+            .checked_sub(amount)
+            .expect("resident release exceeds reservation");
     }
 
     pub(crate) fn baseline_resident(&mut self, amount: usize) -> Result<(), Exhausted> {

@@ -123,8 +123,13 @@ fn scan_rows(rows: &[NewRow<'_>], budget: &mut MembershipBudget) -> Result<(), F
             .checked_add(row.gross.amount().magnitude().len())
             .and_then(|n| n.checked_add(row.sets.len().checked_mul(32)?))
             .ok_or(FoldFaultKind::Unable)?;
+        // The work covers this scan and the later copy of the set list into the fold.
+        let work = bytes
+            .checked_add(1)
+            .and_then(|n| n.checked_add(row.sets.len().checked_mul(32)?))
+            .ok_or(FoldFaultKind::Unable)?;
         budget
-            .charge_input_work(bytes, bytes.checked_add(1).ok_or(FoldFaultKind::Unable)?)
+            .charge_input_work(bytes, work)
             .map_err(|_| FoldFaultKind::Unable)?;
         if !ordered_sets(row.sets) {
             return Err(FoldFaultKind::Refused(RefusedChange::SetOrder));
@@ -174,8 +179,13 @@ fn scan_replacements(
                     .ok_or(FoldFaultKind::Unable)?,
             )
             .ok_or(FoldFaultKind::Unable)?;
+        // The work covers this scan and the later copy of the replacement list into the fold.
+        let work = bytes
+            .checked_add(1)
+            .and_then(|n| n.checked_add(row.sets.len().checked_mul(32)?))
+            .ok_or(FoldFaultKind::Unable)?;
         budget
-            .charge_input_work(bytes, bytes.checked_add(1).ok_or(FoldFaultKind::Unable)?)
+            .charge_input_work(bytes, work)
             .map_err(|_| FoldFaultKind::Unable)?;
         if !ordered_sets(row.sets) {
             return Err(FoldFaultKind::Refused(RefusedChange::SetOrder));
@@ -223,15 +233,11 @@ impl FoldState {
             ));
         }
         scan_rows(origin.new_rows, &mut budget).map_err(|kind| fail(kind, &budget))?;
-        let insertion_work = origin
-            .new_rows
-            .len()
-            .checked_mul(origin.new_rows.len())
-            .and_then(|n| n.checked_mul(65))
-            .ok_or_else(|| fail(FoldFaultKind::Unable, &budget))?;
-        budget
-            .work(insertion_work)
-            .map_err(|_| fail(FoldFaultKind::Unable, &budget))?;
+        for index in 0..origin.new_rows.len() {
+            budget
+                .ordered(index, 32, core::mem::size_of::<(TokenAsset, FoldRow)>())
+                .map_err(|_| fail(FoldFaultKind::Unable, &budget))?;
+        }
         let mut charge = 0usize;
         for row in origin.new_rows {
             charge = charge
@@ -303,19 +309,9 @@ impl FoldState {
         scan_rows(entry.new_rows, &mut budget).map_err(|kind| fail(kind, &budget))?;
         scan_increments(entry.increments, &mut budget).map_err(|kind| fail(kind, &budget))?;
         scan_replacements(entry.replacements, &mut budget).map_err(|kind| fail(kind, &budget))?;
-        let lookup_work = self
-            .rows
-            .len()
-            .checked_add(entry.new_rows.len())
-            .and_then(|n| n.checked_add(entry.increments.len()))
-            .and_then(|n| n.checked_add(entry.replacements.len()))
-            .and_then(|n| n.checked_add(1))
-            .and_then(|n| n.checked_mul(65))
-            .ok_or_else(|| fail(FoldFaultKind::Unable, &budget))?;
-
         for row in entry.new_rows {
             budget
-                .work(lookup_work)
+                .ordered(self.rows.len(), 32, 0)
                 .map_err(|_| fail(FoldFaultKind::Unable, &budget))?;
             if self.rows.contains_key(&row.asset) {
                 return Err(fail(
@@ -323,6 +319,15 @@ impl FoldState {
                     &budget,
                 ));
             }
+            let overlap_work = entry
+                .increments
+                .len()
+                .checked_add(entry.replacements.len())
+                .and_then(|n| n.checked_mul(33))
+                .ok_or_else(|| fail(FoldFaultKind::Unable, &budget))?;
+            budget
+                .work(overlap_work)
+                .map_err(|_| fail(FoldFaultKind::Unable, &budget))?;
             if entry
                 .increments
                 .iter()
@@ -340,7 +345,7 @@ impl FoldState {
         }
         for row in entry.increments {
             budget
-                .work(lookup_work)
+                .ordered(self.rows.len(), 32, 0)
                 .map_err(|_| fail(FoldFaultKind::Unable, &budget))?;
             if !self.rows.contains_key(&row.asset) {
                 return Err(fail(
@@ -351,14 +356,13 @@ impl FoldState {
         }
         for row in entry.replacements {
             budget
+                .ordered(self.rows.len(), 32, 0)
+                .map_err(|_| fail(FoldFaultKind::Unable, &budget))?;
+            budget
                 .work(
-                    lookup_work
-                        .checked_add(
-                            row.sets
-                                .len()
-                                .checked_mul(32)
-                                .ok_or_else(|| fail(FoldFaultKind::Unable, &budget))?,
-                        )
+                    row.sets
+                        .len()
+                        .checked_mul(32)
                         .ok_or_else(|| fail(FoldFaultKind::Unable, &budget))?,
                 )
                 .map_err(|_| fail(FoldFaultKind::Unable, &budget))?;
@@ -393,6 +397,9 @@ impl FoldState {
                 .ok_or_else(|| fail(FoldFaultKind::Unable, &budget))?;
         }
         for row in entry.increments {
+            budget
+                .ordered(self.rows.len(), 32, 0)
+                .map_err(|_| fail(FoldFaultKind::Unable, &budget))?;
             let old = &self.rows[&row.asset];
             release = release
                 .checked_add(old.gross.capacity())
@@ -413,6 +420,9 @@ impl FoldState {
                 .ok_or_else(|| fail(FoldFaultKind::Unable, &budget))?;
         }
         for row in entry.replacements {
+            budget
+                .ordered(self.rows.len(), 32, 0)
+                .map_err(|_| fail(FoldFaultKind::Unable, &budget))?;
             let old = &self.rows[&row.asset];
             release = release
                 .checked_add(
@@ -480,6 +490,9 @@ impl FoldState {
         }
         let mut increments = Vec::with_capacity(entry.increments.len());
         for row in entry.increments {
+            budget
+                .ordered(self.rows.len(), 32, 0)
+                .map_err(|_| patch_fail(&mut budget, patch_bytes, growth))?;
             let old = &self.rows[&row.asset];
             let amount = amount::add(old.gross.as_ref(), row.amount.amount(), &mut budget)
                 .map_err(|_| patch_fail(&mut budget, patch_bytes, growth))?;
@@ -496,16 +509,25 @@ impl FoldState {
             });
         }
 
-        let installation_work = entry
-            .new_rows
-            .len()
-            .checked_add(entry.increments.len())
-            .and_then(|n| n.checked_add(entry.replacements.len()))
-            .and_then(|n| n.checked_mul(lookup_work))
-            .ok_or_else(|| patch_fail(&mut budget, patch_bytes, growth))?;
-        budget
-            .work(installation_work)
-            .map_err(|_| patch_fail(&mut budget, patch_bytes, growth))?;
+        let mut installed = self.rows.len();
+        for _ in entry.new_rows {
+            budget
+                .ordered(installed, 32, core::mem::size_of::<(TokenAsset, FoldRow)>())
+                .map_err(|_| patch_fail(&mut budget, patch_bytes, growth))?;
+            installed = installed
+                .checked_add(1)
+                .ok_or_else(|| patch_fail(&mut budget, patch_bytes, growth))?;
+        }
+        for _ in entry.increments {
+            budget
+                .ordered(installed, 32, 0)
+                .map_err(|_| patch_fail(&mut budget, patch_bytes, growth))?;
+        }
+        for _ in entry.replacements {
+            budget
+                .ordered(installed, 32, 0)
+                .map_err(|_| patch_fail(&mut budget, patch_bytes, growth))?;
+        }
 
         // All refusal and allowance checks are complete before the first mutation (´req:oracleanswers:atomic-fold´).
         for patch in new_rows {

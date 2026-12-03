@@ -3,7 +3,9 @@
 use core::cmp::Ordering;
 use std::collections::BTreeMap;
 
-use oracle_reading_types::{CommitmentWord, Operands, PositionInput, RootName};
+use oracle_reading_types::{
+    ActorName, CommitmentWord, Operands, PositionInput, RootName, TokenAsset,
+};
 
 use crate::amount;
 use crate::budget::{Exhausted, MembershipBudget, MembershipCeilings, MembershipUsage};
@@ -117,8 +119,10 @@ fn frame<B>(
 ) -> Result<bool, Exhausted> {
     let mut holds = true;
     for row in prepared.operands.frame {
-        budget.work(33)?;
+        budget.work(1)?;
+        budget.ordered(prepared.openings.len(), 32, 0)?;
         let asset = prepared.openings[&row.author];
+        budget.ordered(prepared.rows.len(), 32, 0)?;
         match prepared.rows.get(&asset).copied().flatten() {
             Some(selected) => {
                 if amount::compare(row.amount.amount(), selected.gross.amount(), budget)?
@@ -140,19 +144,20 @@ fn authority<B>(
     let mut holds = true;
     for index in 0..prepared.new_acts.len() {
         let act = prepared.new_acts[index];
-        budget.work(33)?;
+        budget.work(1)?;
+        budget.ordered(prepared.openings.len(), 32, 0)?;
         let asset = prepared.openings[&act.author];
+        budget.ordered(prepared.rows.len(), 32, 0)?;
         if prepared.rows.get(&asset).copied().flatten().is_none() {
             holds = false;
             continue;
         }
-        let word_bytes = prepared.words[&act.id]
-            .len()
-            .checked_mul(32)
-            .ok_or(Exhausted)?;
+        budget.ordered(prepared.words.len(), 32, 0)?;
+        let word_set = &prepared.words[&act.id];
+        let word_bytes = word_set.len().checked_mul(32).ok_or(Exhausted)?;
         budget.work(word_bytes)?;
         budget.reserve_temp(word_bytes)?;
-        let words: Vec<_> = prepared.words[&act.id].iter().copied().collect();
+        let words: Vec<_> = word_set.iter().copied().collect();
         let result = (|| {
             for word in words {
                 if membership::contains(asset, word, prepared, budget)? {
@@ -188,11 +193,18 @@ fn naming_reserved<B>(
     let mut authors = BTreeMap::new();
     let mut holds = true;
     for author in prepared.acts.values().copied() {
-        budget.work(prepared.acts.len().checked_mul(65).ok_or(Exhausted)?)?;
+        budget.work(1)?;
+        budget.ordered(prepared.openings.len(), 32, 0)?;
         let asset = prepared.openings[&author];
+        budget.ordered(prepared.rows.len(), 32, 0)?;
         if prepared.rows.get(&asset).copied().flatten().is_none() {
             holds = false;
         }
+        budget.ordered(
+            authors.len(),
+            32,
+            core::mem::size_of::<(TokenAsset, ActorName)>(),
+        )?;
         if authors
             .insert(asset, author)
             .is_some_and(|prior| prior != author)
