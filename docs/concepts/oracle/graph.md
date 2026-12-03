@@ -34,6 +34,10 @@
 
 **Rule (Establish the place of reliance)** · `rule:oraclegraph:reliance` Before applying a branch-validity consequence, authenticate the good block's header and any older header connection, prove target membership and supply the stated basis for each additional premise used (`assum:oraclegraph:premises`), (`req:oraclepremise:reliance`), (`lem:oraclegraph:leaf-domain`).
 
+**Invariant (Evidence at establishment and reliance)** · `inv:oraclegraph:evidence` Every model judgement, where it is established and wherever it is relied on, has sufficient authenticated evidence under the chain and oracle contract of that use, with each use of inclusion or chain-validity consequences justified at its branch or place, and missing evidence is never retained as a value or a violation. This constrains recognition, derivation, reuse and delivery under (`rule:oraclegraph:reliance`) and (`cond:oraclesummary:evidence`): a valid proof at a sibling supplies no inclusion here (`cex:oraclegraph:sibling`). Authentication includes the admitted custody basis for stored established values, not a digest's bare presence (`assum:oraclestore:custody`). A stated assumption remains an assumption under (`req:oraclepremise:reliance`); this obligation neither proves the chain premises nor requires the mathematical projection to wait for its evidence. Adoption is recorded in (`dec:oraclegraph:evidence-adoption`).
+
+**Decision (Adopt evidence at establishment and reliance)** · `dec:oraclegraph:evidence-adoption` The repository owner adopts (`inv:oraclegraph:evidence`) as a property every implementation must preserve, with its stated premises and limits, under (`rule:practice:invariant-adoption`).
+
 ## Native documents and their limits · `sec:oraclegraph:native`
 
 **Definition (Native documents)** · `def:oraclegraph:native` TransactionDoc and HeaderDoc hold exactly the bytes from which their native names are computed. They carry no oracle envelope, namespace or schema (`recall:oraclegraph:border`), (`fact:oracleevidence:names`). An output borrows its transaction and identifies its position; a block is an aggregate view rather than another native document family.

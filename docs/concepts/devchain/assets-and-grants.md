@@ -46,7 +46,7 @@
 
 **Convention (Coins for outside use)** · `conv:chainassets:outside-grant` Include policy-asset fee coins by default in grants intended for outside users. A plan may omit them, but then this program offers only its own transaction-construction route for moving that other asset (`cav:chainassets:relay`), (`def:chainassets:plan`).
 
-**Requirement (Unknown is not absent)** · `req:chainassets:honest-uncertainty` The program must not report a lost or uncertain effect as no payment. While a call's preparation is live, retain its intended effects; after it is forgotten, report that its outcome is unknown rather than inventing a remembered payment or a negative answer (`cav:chaincap:unknown-history`), (`sig:chainassets:coin-answer`).
+**Requirement (Unknown is not absent)** · `req:chainassets:honest-uncertainty` The program must not report a lost or uncertain effect as no payment. While a call's preparation is live, retain its intended effects; after it is forgotten, report that its outcome is unknown rather than inventing a remembered payment or a negative answer (`cav:chaincap:unknown-history`), (`sig:chainassets:coin-answer`). This preserves (`inv:composition:missing`).
 
 **Example (A fork removes the observation)** · `ex:chainassets:forked-answer` A grant observed at depth d on b can disappear from the chosen branch after a fork below it. The original answer remains evidence about b, while a new answer reports the replacement branch without restamping the old one (`sig:chainassets:coin-answer`), (`fact:chainevidence:branch`).
 
