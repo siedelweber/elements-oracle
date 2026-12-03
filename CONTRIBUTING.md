@@ -28,6 +28,8 @@
 
 **Decision (Design documents' homes)** · `dec:practice:design-homes` The oracle design lives in docs/designs/oracle/ and the development-chain design in docs/designs/devchain/, each with README.md as its entry and the other documents beside it. Evaluation and reading realize the law within the oracle design rather than a separate design set. These homes follow the domain boundaries of (`dec:practice:concept-homes`) and the stage distinction in (`def:practice:document-stages`); they choose no code home (`open:practice:code-home`).
 
+**Decision (Guide documents' homes)** · `dec:practice:guide-homes` Domain guides live under docs/guides/, with oracle guides under docs/guides/oracle/ and development-chain guides under docs/guides/devchain/. Each guide has a subject subdirectory and a README.md entry beside its supporting documents; the reading guide lives in docs/guides/oracle/reading/. Each guide records its own examination under (`rule:practice:completion-record`). These homes continue the domain and stage distinctions of (`dec:practice:design-homes`) and choose no code home (`open:practice:code-home`).
+
 **Open Question (Code home)** · `open:practice:code-home` The repository owner still has to choose the code home (`fact:practice:document-homes`). Before the first crate, establish its path ownership and Rust comment/test-policy coverage. Clean policies over no code show no such coverage (`obs:practice:linter-boundary`). A path outside the partitions fails the check; the check does not choose its home.
 
 ## Give the reason a home · `sec:practice:statement-homes`
