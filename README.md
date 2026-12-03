@@ -22,7 +22,7 @@
 |oracle-reading|Pure document fold, preparation and comparisons|
 |elements-witness-types|Native chain evidence values and read-port operands|
 |elements-oracle|Evaluation kernel, branch state and the driver that obtains and retains evidence-based results|
-|elements-operations|Bounded exchanges with an Elements daemon and custody of its access credential|
+|elements-operations|Bounded exchanges with an Elements daemon using the credential received from operations credential management for each exchange, without a durable copy|
 
 ## The surrounding system · `sec:practice:surroundings`
 

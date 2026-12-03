@@ -2,7 +2,7 @@
 
 ## Libraries and their callers · `sec:composition:libraries`
 
-**Decision (Five crate responsibilities)** · `dec:composition:crates` oracle-reading-types owns public families, oracle-reading their fold/preparation/comparisons, elements-witness-types native values and ChainReads, elements-oracle the kernel/driver/projection port, and elements-operations daemon exchanges and its credential (`dec:domains:ownership`).
+**Decision (Five crate responsibilities)** · `dec:composition:crates` oracle-reading-types owns public families, oracle-reading their fold/preparation/comparisons, elements-witness-types native values and ChainReads, elements-oracle the kernel/driver/projection port, and elements-operations daemon exchanges using the credential received from operations credential management for each exchange without keeping a durable copy (`dec:domains:ownership`), (`dec:chainops:configuration-home`).
 
 **Definition (Adapters at the domain boundary)** · `def:composition:adapters` An adapter, also called a shim, implements a typed port through the consumer's storage or the daemon transport. ChainReads names the witness domain's read-only native-evidence port (`dec:composition:crates`). Composition has its common definition in (`def:chaincap:composition`): it joins these libraries and drives their effects without acquiring their meanings or private keys.
 
@@ -19,7 +19,7 @@ consumer composition, adapters and view
                        └──── shared foundations ──┘
 ```
 
-**Argument (What merging would lose)** · `arg:composition:separation` Merging type domains forces native evidence into publication reading, merging working crates loses algorithmic independence, and merging operations imports credential custody; projection retention itself needs no extra crate (`dec:composition:crates`).
+**Argument (What merging would lose)** · `arg:composition:separation` Merging type domains forces native evidence into publication reading, merging working crates loses algorithmic independence, and merging operations imports transport, daemon exchange and use of the credential received from operations credential management, not a durable copy of it; projection retention itself needs no extra crate (`dec:composition:crates`), (`rule:chainnode:adapter`).
 
 **Proposal (Pure kernel, driving shell)** · `proposal:composition:kernel-boundary` Keep kernel decisions over checked supplied values pure, with a driver that obtains bounded inputs, asks for projected facts, stages changes and exposes only established completions (`thm:oraclesummary:advance`), (`postc:oraclestore:visible`).
 
@@ -59,7 +59,7 @@ consumer composition, adapters and view
 
 ## Effects and recovery · `sec:composition:effects`
 
-**Decision (Read effects and separate write capabilities)** · `dec:composition:operations` Operations owns untrusted daemon exchanges and its one credential, while evaluation can reach only reads; native construction and purpose-specific writes/signing remain separate capabilities of their own concepts (`dec:composition:ports`).
+**Decision (Read effects and separate write capabilities)** · `dec:composition:operations` Operations owns untrusted daemon exchanges, receiving and using the daemon connection/login credential from operations credential management for each exchange without keeping a durable copy (`dec:chainops:configuration-home`), while evaluation can reach only reads; native construction and purpose-specific writes/signing remain separate capabilities of their own concepts (`dec:composition:ports`).
 
 **Rule (Observation without secret leakage)** · `rule:composition:observation` Keep observable values and failures at their operation owners, credentials in explicit loans, and spans without library-owned sinks or invented cross-domain log identities (`dec:composition:operations`), (`[PEERNETWORK-inv:observe:secret-boundary]`), (`[PEERNETWORK-rule:observe:spans]`).
 
