@@ -81,7 +81,7 @@ consumer composition, adapters and view
 
 ## Decisions that still have an owner · `sec:composition:admission`
 
-**Open Question (Pattern and foundation admission)** · `open:composition:pattern` The shared foundations need admission of native grammar and names, collection and sum dependencies, bounded byte-string integers and array bodies. Their owners decide that admission (`ansatz:oraclegraph:envelope`), (`sig:oracledocs:borrows`). Until then use shared envelope/serde support, without writing a second encoder. Source identity, crate homes and toolchain must be settled before implementation.
+**Open Question (Pattern and foundation admission)** · `open:composition:pattern` The shared foundations need admission of native grammar and names, collection and sum dependencies, bounded byte-string integers and array bodies. Their owners decide that admission (`ansatz:oraclegraph:envelope`), (`sig:oracledocs:borrows`). Until then use shared envelope/serde support, without writing a second encoder. The code home and toolchain are settled by (`dec:practice:code-home`); a shared foundation's source identity must be settled before work using it (`warn:composition:source-identity`).
 
 **Open Question (Further assertion authority)** · `open:composition:assertions` The adopted evaluator properties have the defining routes in (`obs:practice:current-invariants`); their assertions cite those invariants, not their adoption decisions (`rule:practice:assertion-labels`). Further document-name/reference properties remain for the repository owner to adopt, and no assertion cites an unadopted candidate as authority (`rule:practice:invariant-adoption`).
 

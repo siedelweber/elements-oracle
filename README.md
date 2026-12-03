@@ -26,7 +26,7 @@
 
 ## The surrounding system · `sec:practice:surroundings`
 
-**Setting (Consumer and chain)** · `setup:practice:dependencies-and-consumer` Elements chains are the subject of evaluation, and an Elements daemon is the planned source of native evidence. The intended consumer, peer-network-rs, would connect these libraries to its epoch values, application and storage. The meanings belong to the oracle's law and reading here (`spec:oraclelaw:contract`), (`spec:oracleread:reading`); the consumer's imported labels identify its operand, identity, storage and composition boundaries (`fact:practice:imported-registry`). No dependency manifest or integration exists here yet.
+**Setting (Consumer and chain)** · `setup:practice:dependencies-and-consumer` Elements chains are the subject of evaluation, and an Elements daemon is the planned source of native evidence. The intended consumer, peer-network-rs, would connect these libraries to its epoch values, application and storage. The meanings belong to the oracle's law and reading here (`spec:oraclelaw:contract`), (`spec:oracleread:reading`); the consumer's imported labels identify its operand, identity, storage and composition boundaries (`fact:practice:imported-registry`). The workspace manifest declares no dependency, and no integration exists here yet.
 
 **Decision (Development chains)** · `dec:practice:development-chain` This repository will operate standing and fresh development chains for integration. People may connect and ask for test assets; there is no promise that a chain is available. The concept belongs here and covers block production, supply and grants, with keys in the consumer's wallet and durable state through its storage interface (`setup:practice:dependencies-and-consumer`). The planned devnet-types and devnet crates carry that domain; elements-operations gains separate construction and write capabilities. Their definitions belong in the concept set (`rule:practice:development-order`), with the assurance limit in (`cav:practice:repository-boundary`).
 
@@ -34,7 +34,7 @@
 
 ## How it grows · `sec:practice:growth`
 
-**Outlook (From meaning to implementation)** · `outlook:practice:development-order` All domains grow through concepts, designs and guides (`rule:practice:development-order`). Completion means more than files existing (`crit:practice:finished-set`). Document homes are fixed by (`dec:practice:concept-homes`); the code layout remains (`open:practice:code-home`). These two documents introduce that work; they finish none of its stages.
+**Outlook (From meaning to implementation)** · `outlook:practice:development-order` All domains grow through concepts, designs and guides (`rule:practice:development-order`). Completion means more than files existing (`crit:practice:finished-set`). Document homes are fixed by (`dec:practice:concept-homes`); the code home and toolchain are fixed by (`dec:practice:code-home`). These two documents introduce that work; they finish none of its stages.
 
 **Note (Changing this repository)** · `rem:practice:contributing-route` [CONTRIBUTING.md](CONTRIBUTING.md) explains how to change the work while keeping its reasons visible (`guide:practice:contributing`). The insight in [AGENTS.md](AGENTS.md), that choosing a statement's kind is part of understanding it, applies to this prose as much as to the domain documents (`intuit:foundation:kind-is-the-thinking`).
 
