@@ -1,4 +1,4 @@
-//! Invocation accounting for supplied local qualification (´def:winputs:budget´) (´alg:winputs:charge´).
+//! Invocation accounting for supplied values and owned results (´def:winputs:budget´) (´alg:ftotals:account´).
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct LocalCeilings {
@@ -59,6 +59,11 @@ impl LocalBudget {
 
     pub(crate) const fn usage(&self) -> LocalUsage {
         self.usage
+    }
+
+    #[cfg(test)]
+    pub(crate) const fn ceilings(&self) -> LocalCeilings {
+        self.ceilings
     }
 
     fn add(
@@ -132,6 +137,55 @@ impl LocalBudget {
             .checked_sub(amount)
             .expect("temporary release exceeds reservation");
     }
+
+    pub(crate) fn reserve_resident(&mut self, amount: usize) -> Result<(), MeterFault> {
+        self.usage.resident_bytes = Self::add(
+            self.usage.resident_bytes,
+            amount,
+            self.ceilings.resident_bytes,
+            Dimension::ResidentBytes,
+        )?;
+        self.usage.resident_high_water = self
+            .usage
+            .resident_high_water
+            .max(self.usage.resident_bytes);
+        Ok(())
+    }
+
+    pub(crate) fn release_resident(&mut self, amount: usize) {
+        let amount = u64::try_from(amount).expect("reserved amount fits u64");
+        self.usage.resident_bytes = self
+            .usage
+            .resident_bytes
+            .checked_sub(amount)
+            .expect("resident release exceeds reservation");
+    }
+
+    pub(crate) fn transfer_temp_to_resident(&mut self, amount: usize) -> Result<(), MeterFault> {
+        self.reserve_resident(amount)?;
+        self.release_temp(amount);
+        Ok(())
+    }
+
+    pub(crate) fn reserve_output(&mut self, amount: usize) -> Result<(), MeterFault> {
+        self.usage.output_bytes = Self::add(
+            self.usage.output_bytes,
+            amount,
+            self.ceilings.output_bytes,
+            Dimension::OutputBytes,
+        )?;
+        Ok(())
+    }
+
+    #[allow(dead_code)] // The private writer only emits on success (´alg:ftotals:account´).
+    pub(crate) fn release_output(&mut self, amount: usize) {
+        let amount = u64::try_from(amount).expect("reserved amount fits u64");
+        self.usage.output_bytes = self
+            .usage
+            .output_bytes
+            .checked_sub(amount)
+            .expect("output release exceeds reservation");
+    }
 }
 
 #[cfg(test)]
@@ -196,5 +250,53 @@ mod tests {
             Ok(false)
         );
         assert_eq!(mismatch.usage().work_units, 1);
+    }
+
+    /// ´test:unit:owned-reservations-survive-composition´
+    #[test]
+    fn owned_reservations_survive_composition() {
+        // (´verif:ftotals:account´)
+        let mut budget = LocalBudget::new(LocalCeilings {
+            input_bytes: 10,
+            work_units: 10,
+            temporary_bytes: 16,
+            resident_bytes: 8,
+            output_bytes: 4,
+        });
+        budget.input(6).unwrap();
+        budget.reserve_work(6).unwrap();
+        budget.reserve_temp(8).unwrap();
+        budget.transfer_temp_to_resident(8).unwrap();
+        assert_eq!(budget.usage().temporary_bytes, 0);
+        assert_eq!(budget.usage().temporary_high_water, 8);
+        assert_eq!(budget.usage().resident_bytes, 8);
+        assert_eq!(budget.usage().resident_high_water, 8);
+        assert_eq!(
+            budget.reserve_resident(1),
+            Err(MeterFault::Exhausted(Dimension::ResidentBytes))
+        );
+        budget.reserve_output(4).unwrap();
+        assert_eq!(
+            budget.reserve_output(1),
+            Err(MeterFault::Exhausted(Dimension::OutputBytes))
+        );
+        budget.release_output(4);
+        budget.release_resident(8);
+        assert_eq!(budget.usage().resident_bytes, 0);
+        assert_eq!(
+            budget.input(5),
+            Err(MeterFault::Exhausted(Dimension::InputBytes))
+        );
+        assert_eq!(
+            budget.reserve_work(5),
+            Err(MeterFault::Exhausted(Dimension::WorkUnits))
+        );
+        budget.reserve_work(4).unwrap();
+        assert_eq!(budget.usage().work_units, 10);
+        budget.usage.work_units = u64::MAX;
+        assert_eq!(
+            budget.reserve_work(1),
+            Err(MeterFault::Unrepresentable(Dimension::WorkUnits))
+        );
     }
 }
