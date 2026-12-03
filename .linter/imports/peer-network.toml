@@ -459,6 +459,7 @@ labels = [
   { label = "amend:storage:admitted-uncertainty", head = "Amendment (Unknown admitted commit)", kind = "amend", file = "adr/015-durable-storage.md" },
   { label = "amend:storage:artifact-representation", head = "Amendment (Stored representation by artifact)", kind = "amend", file = "adr/015-durable-storage.md" },
   { label = "amend:storage:authentication-prerequisite", head = "Amendment (Public persistence and private allocation)", kind = "amend", file = "adr/015-durable-storage.md" },
+  { label = "amend:storage:awaited-close", head = "Amendment (Awaited local store close)", kind = "amend", file = "adr/015-durable-storage.md" },
   { label = "amend:storage:bounded-reads", head = "Amendment (Bounded reads and explicit audit)", kind = "amend", file = "adr/015-durable-storage.md" },
   { label = "amend:storage:canonical-values", head = "Amendment (Storage values and failure scope)", kind = "amend", file = "adr/015-durable-storage.md" },
   { label = "amend:storage:closed-statements", head = "Amendment (Closed storage statements)", kind = "amend", file = "adr/015-durable-storage.md" },
@@ -492,6 +493,7 @@ labels = [
   { label = "amend:storage:secret-configuration", head = "Amendment (Private configuration)", kind = "amend", file = "adr/015-durable-storage.md" },
   { label = "amend:storage:server-trust", head = "Amendment (Trusted PostgreSQL service)", kind = "amend", file = "adr/015-durable-storage.md" },
   { label = "amend:storage:sha-two-closure", head = "Amendment (SHA-256 closure reduction)", kind = "amend", file = "adr/015-durable-storage.md" },
+  { label = "amend:storage:supply-cache", head = "Amendment (Imported supply and liquidity cache)", kind = "amend", file = "adr/015-durable-storage.md" },
   { label = "amend:storage:tls-evaluation", head = "Amendment (TLS and SCRAM evaluation)", kind = "amend", file = "adr/015-durable-storage.md" },
   { label = "amend:storage:token-exception", head = "Amendment (PostgreSQL token exception)", kind = "amend", file = "adr/015-durable-storage.md" },
   { label = "amend:storage:transport-bounds", head = "Amendment (Authentication and frame bounds)", kind = "amend", file = "adr/015-durable-storage.md" },
@@ -583,6 +585,7 @@ labels = [
   { label = "arg:devnet:wire-budget", head = "Argument (Budget)", kind = "arg", file = "adr/019-development-network.md" },
   { label = "arg:identity:author-token", head = "Argument (Author token)", kind = "arg", file = "adr/006-identity-adjudication.md" },
   { label = "arg:identity:frame-amount-range", head = "Argument (Mapped amount range)", kind = "arg", file = "adr/006-identity-adjudication.md" },
+  { label = "arg:identity:key-document-tweak", head = "Argument (Key document tweak)", kind = "arg", file = "adr/006-identity-adjudication.md" },
   { label = "arg:identity:oracle-prefix-normal-form", head = "Argument (Local prefix constraints)", kind = "arg", file = "adr/006-identity-adjudication.md" },
   { label = "arg:identity:oracle-prefix-state", head = "Argument (Prefix state induction)", kind = "arg", file = "adr/006-identity-adjudication.md" },
   { label = "arg:identity:platform-hash-framing", head = "Argument (Replacement hash framing)", kind = "arg", file = "adr/006-identity-adjudication.md" },
@@ -591,6 +594,7 @@ labels = [
   { label = "arg:lineage:origin-calculation", head = "Argument (Origin and supplied amounts)", kind = "arg", file = "docs/design/lineage.md" },
   { label = "arg:lineage:window-deposit", head = "Argument (Window and deposit)", kind = "arg", file = "docs/design/lineage.md" },
   { label = "arg:output:release-failure-return", head = "Argument (Returned failures)", kind = "arg", file = "adr/004-command-line-output-contract.md" },
+  { label = "arg:xchg:row-uniqueness-work", head = "Argument (Bounded row uniqueness work)", kind = "arg", file = "adr/010-interchange-design.md" },
   { label = "assum:identity:actor-chain-separation", head = "Assumption (Asset identifiers separate chain contexts)", kind = "assum", file = "adr/006-identity-adjudication.md" },
   { label = "assum:lineage:ancestry", head = "Assumption (Handle ancestry)", kind = "assum", file = "docs/design/lineage.md" },
   { label = "assum:lineage:deposit", head = "Assumption (Deposit and surplus)", kind = "assum", file = "docs/design/lineage.md" },
@@ -716,7 +720,7 @@ labels = [
   { label = "conv:api:scalars", head = "Convention (Scalar mapping)", kind = "conv", file = "adr/018-public-api.md" },
   { label = "conv:author:actor", head = "Convention (Actor)", kind = "conv", file = "docs/design/author-token.md" },
   { label = "conv:author:boundary", head = "Convention (Concept boundary)", kind = "conv", file = "docs/design/author-token.md" },
-  { label = "conv:author:checks", head = "Convention (Two checks)", kind = "conv", file = "docs/design/author-token.md" },
+  { label = "conv:author:checks", head = "Convention (Approval and authority checks)", kind = "conv", file = "docs/design/author-token.md" },
   { label = "conv:author:control", head = "Convention (Control)", kind = "conv", file = "docs/design/author-token.md" },
   { label = "conv:author:cutoff", head = "Convention (Cutoff effect)", kind = "conv", file = "docs/design/author-token.md" },
   { label = "conv:author:delegation", head = "Convention (Delegation)", kind = "conv", file = "docs/design/author-token.md" },
@@ -967,6 +971,7 @@ labels = [
   { label = "def:actepoch:evidence", head = "Definition (Evidence branches)", kind = "def", file = "docs/design/act-epoch-concept.md" },
   { label = "def:actepoch:frame", head = "Definition (Frame)", kind = "def", file = "docs/design/act-epoch-concept.md" },
   { label = "def:actepoch:host-receipt", head = "Definition (Host receipt)", kind = "def", file = "docs/design/act-epoch-concept.md" },
+  { label = "def:actepoch:key-document", head = "Definition (Key document)", kind = "def", file = "docs/design/act-epoch-concept.md" },
   { label = "def:actepoch:ledger", head = "Definition (Ledger state and result)", kind = "def", file = "docs/design/act-epoch-concept.md" },
   { label = "def:actepoch:ledger-facts", head = "Definition (Compact ledger facts)", kind = "def", file = "docs/design/act-epoch-concept.md" },
   { label = "def:actepoch:logical-time", head = "Definition (Logical-time assertion)", kind = "def", file = "docs/design/act-epoch-concept.md" },
@@ -1403,6 +1408,7 @@ labels = [
   { label = "open:identity:epoch-content-reference-recipe", head = "Open Question (Epoch content reference admission)", kind = "open", file = "adr/006-identity-adjudication.md" },
   { label = "open:identity:frame-document-admission", head = "Open Question (Frame admission completion)", kind = "open", file = "adr/006-identity-adjudication.md" },
   { label = "open:identity:host-contribution-option", head = "Open Question (Optional host contribution to a content nonce)", kind = "open", file = "adr/006-identity-adjudication.md" },
+  { label = "open:identity:key-document-tweak-admission", head = "Open Question (Key document tweak admission)", kind = "open", file = "adr/006-identity-adjudication.md" },
   { label = "open:identity:optional-act-carriage", head = "Open Question (Optional centralized content carriage, closed)", kind = "open", file = "adr/006-identity-adjudication.md" },
   { label = "open:identity:oracle-prefix-admission", head = "Open Question (Oracle prefix implementation admission)", kind = "open", file = "adr/006-identity-adjudication.md" },
   { label = "open:identity:platform-hash-dossiers", head = "Open Question (Platform hash replacement dossiers)", kind = "open", file = "adr/006-identity-adjudication.md" },
@@ -1810,6 +1816,7 @@ labels = [
   { label = "rule:identity:frame-document-bytes", head = "Rule (Frame canonical bytes)", kind = "rule", file = "adr/006-identity-adjudication.md" },
   { label = "rule:identity:frame-document-domain", head = "Rule (Frame Actor domain)", kind = "rule", file = "adr/006-identity-adjudication.md" },
   { label = "rule:identity:immediate-edges", head = "Rule (Immediate edges)", kind = "rule", file = "adr/006-identity-adjudication.md" },
+  { label = "rule:identity:key-document-tweak", head = "Rule (Key document tweak)", kind = "rule", file = "adr/006-identity-adjudication.md" },
   { label = "rule:identity:marker-judgement", head = "Rule (Marker judgement over supplied facts)", kind = "rule", file = "adr/006-identity-adjudication.md" },
   { label = "rule:identity:marker-publication", head = "Rule (Marker theory publication)", kind = "rule", file = "adr/006-identity-adjudication.md" },
   { label = "rule:identity:marker-read-order", head = "Rule (Marker byte reading order)", kind = "rule", file = "adr/006-identity-adjudication.md" },
@@ -1827,6 +1834,7 @@ labels = [
   { label = "rule:identity:recipe-permanence", head = "Rule (Recipe permanence)", kind = "rule", file = "adr/006-identity-adjudication.md" },
   { label = "rule:identity:retirement-order", head = "Rule (Retirement order and effect)", kind = "rule", file = "adr/006-identity-adjudication.md" },
   { label = "rule:identity:well-founded-graph", head = "Rule (Well-founded graph)", kind = "rule", file = "adr/006-identity-adjudication.md" },
+  { label = "rule:identity:witness-key-binding", head = "Rule (Witness key binding)", kind = "rule", file = "adr/006-identity-adjudication.md" },
   { label = "rule:intranet:secret-reachability", head = "Rule (Private reachability)", kind = "rule", file = "adr/022-host-intranet.md" },
   { label = "rule:intranet:token-verification", head = "Rule (Token verification and custody)", kind = "rule", file = "adr/022-host-intranet.md" },
   { label = "rule:lineage:authority-evidence", head = "Rule (Authority evidence boundary)", kind = "rule", file = "docs/design/lineage.md" },
@@ -1894,6 +1902,7 @@ labels = [
   { label = "schema:identity:common-witnessed-act", head = "Schema (Witnessed act theory)", kind = "schema", file = "adr/006-identity-adjudication.md" },
   { label = "schema:identity:entering-state", head = "Schema (Entering-state role structure)", kind = "schema", file = "adr/006-identity-adjudication.md" },
   { label = "schema:identity:frame-document", head = "Schema (Frame document theory form)", kind = "schema", file = "adr/006-identity-adjudication.md" },
+  { label = "schema:identity:key-document", head = "Schema (Key document)", kind = "schema", file = "adr/006-identity-adjudication.md" },
   { label = "schema:identity:open-wish", head = "Schema (Open wish)", kind = "schema", file = "adr/006-identity-adjudication.md" },
   { label = "schema:identity:selected-evidence", head = "Schema (Selected-evidence role structure)", kind = "schema", file = "adr/006-identity-adjudication.md" },
   { label = "schema:identity:state-evidence-parameters", head = "Schema (State and evidence test parameters)", kind = "schema", file = "adr/006-identity-adjudication.md" },
@@ -2318,7 +2327,7 @@ labels = [
 
 [source]
 owner = "PEERNETWORK"
-commit = "da52d3427095361b3efff85ec5e1af0032423129"
+commit = "0b8ee2c9b7806c196e0d810b67fef952029766ed"
 
 [kinds]
 environments = [
