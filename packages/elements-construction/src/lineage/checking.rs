@@ -377,7 +377,8 @@ fn intake<'v, 'a, N: LineageNativeTypes>(
         .checked_add(view.fixed_deposit.as_bytes().len())
         .and_then(|n| n.checked_add(view.requested_deposit.as_bytes().len()))
         .and_then(|n| n.checked_add(view.maximum_fee.as_bytes().len()))
-        .and_then(|n| n.checked_add(9))
+        // The operation, ten optional operands and successor destination each have a tag or presence byte (´conv:lccharge:units´).
+        .and_then(|n| n.checked_add(12))
         .ok_or(LineageNeed::UnrepresentableCharge(Dimension::InputBytes))?;
     charge.input(base)?;
     let _context = view.context.ok_or(LineageNeed::MissingOperand("context"))?;
@@ -795,11 +796,6 @@ fn check_input<N: LineageNativeTypes>(
         }
         (InputRole::Handle { .. }, _) => {
             return Err(inconsistent(LineageReportField::Input(index)));
-        }
-        (_, LineageInputRole::Handle) => {
-            return Err(Failure::Need(LineageNeed::UnsupportedSurroundingForm(
-                UnsupportedFormSubject::PublicInput(row.index),
-            )));
         }
         (InputRole::Source, LineageInputRole::Source)
         | (InputRole::Funding, LineageInputRole::Funding)

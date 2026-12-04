@@ -22,6 +22,7 @@ thread_local! {
     static PRODUCER_BOUND_AVAILABLE: Cell<bool> = const { Cell::new(true) };
     static CONTEXT_CALLS: Cell<usize> = const { Cell::new(0) };
     static SPEND_CALLS: Cell<usize> = const { Cell::new(0) };
+    static SOURCE_CALLS: Cell<usize> = const { Cell::new(0) };
 }
 
 fn same<const F: u8, const R: u8>(a: &Role<F, R>, b: &Role<F, R>) -> bool {
@@ -63,6 +64,7 @@ fn child_limits() -> elements_oracle::border::LocalCeilings {
 
 struct Adapter<const F: u8, const B: bool> {
     report: Option<&'static LineageReport<'static, Self>>,
+    report_need: Option<LineageNeed>,
     calls: Cell<usize>,
     verifier_calls: Cell<usize>,
 }
@@ -90,6 +92,7 @@ impl<const F: u8, const B: bool> WarrantNativeTypes for Adapter<F, B> {
         SOURCE_BOUND_AVAILABLE.with(|available| available.get().then_some(1))
     }
     fn same_source(a: &Self::SourceIdentity, b: &Self::SourceIdentity) -> bool {
+        SOURCE_CALLS.with(|calls| calls.set(calls.get() + 1));
         same(a, b)
     }
     fn native_rules_equality_work_bound() -> Option<usize> {
@@ -278,6 +281,9 @@ impl<const F: u8, const B: bool> LineageProducerPort for Adapter<F, B> {
         _: &ValidatedLineageIntent<'_, '_, Self>,
     ) -> Result<&'r LineageReport<'r, Self>, LineageNeed> {
         self.calls.set(self.calls.get() + 1);
+        if let Some(reason) = self.report_need {
+            return Err(reason);
+        }
         self.report.ok_or(LineageNeed::Capability("producer"))
     }
 }
@@ -431,6 +437,7 @@ fn adapter<const F: u8, const B: bool>(
 ) -> Adapter<F, B> {
     Adapter {
         report,
+        report_need: None,
         calls: Cell::new(0),
         verifier_calls: Cell::new(0),
     }
@@ -867,12 +874,14 @@ fn lineage_warrant_reservation() {
         work_units: 1_000_000,
         ..child_limits()
     };
+    SOURCE_CALLS.with(|calls| calls.set(0));
     assert!(matches!(
         check_lineage_warrant(f.request, &mut port, small, &mut charge),
         Err(LineageNeed::ExhaustedDimension(Dimension::WorkUnits))
     ));
-    assert_eq!(port.verifier_calls.get(), 0);
+    assert_eq!(SOURCE_CALLS.with(Cell::get), 0);
     let first = check_lineage_warrant(f.request, &mut port, child_limits(), &mut charge).unwrap();
+    assert!(SOURCE_CALLS.with(Cell::get) > 0);
     assert_eq!(
         first.outcome(),
         WarrantOutcome::Need(WarrantNeed::PolicyAdmission)
@@ -1187,10 +1196,57 @@ fn lineage_report() {
     f.report.input_credits = leak([row]);
     assert_eq!(
         run(f).0,
-        Summary::Need(LineageNeed::UnsupportedSurroundingForm(
-            UnsupportedFormSubject::PublicInput(104)
+        Summary::Refused(LineageRefused::InconsistentReport(
+            LineageReportField::Input(0)
         ))
     );
+    let f = fixture::<1, true>();
+    let supplied = &f.view.inputs[0];
+    f.view.inputs = leak([InputIntent {
+        identity: supplied.identity,
+        role: InputRole::Source,
+        asset: supplied.asset,
+        amount: supplied.amount,
+        spend_intent: supplied.spend_intent,
+        binding: supplied.binding,
+    }]);
+    let mut row = copy_input(&f.report.input_credits[0]);
+    row.role = LineageInputRole::Handle;
+    f.report.input_credits = leak([row]);
+    assert_eq!(
+        run(f).0,
+        Summary::Refused(LineageRefused::InconsistentReport(
+            LineageReportField::Input(0)
+        ))
+    );
+    let mut f = fixture::<1, true>();
+    f.view.operation = LineageOperation::Continuation;
+    set_handles(&mut f, 1);
+    let mut first = copy_input(&f.report.input_credits[0]);
+    first.role = LineageInputRole::Source;
+    let funding = copy_input(&f.report.input_credits[1]);
+    f.report.input_credits = leak([first, funding]);
+    assert_eq!(
+        run(f).0,
+        Summary::Refused(LineageRefused::InconsistentReport(
+            LineageReportField::Input(0)
+        ))
+    );
+    let f = fixture::<1, true>();
+    let mut port = adapter::<1, true>(Some(&*f.report));
+    port.report_need = Some(LineageNeed::UnsupportedSurroundingForm(
+        UnsupportedFormSubject::PublicInput(104),
+    ));
+    let mut charge = ConstructionCharge::new(limits());
+    let warrant = check_lineage_warrant(f.request, &mut port, child_limits(), &mut charge).unwrap();
+    let answer = check_lineage_component(&*f.view, &warrant, &mut port, &mut charge);
+    assert!(matches!(
+        answer.outcome(),
+        LineageComponentOutcome::ComponentNeed(LineageNeed::UnsupportedSurroundingForm(
+            UnsupportedFormSubject::PublicInput(104)
+        ))
+    ));
+    assert_eq!(port.calls.get(), 1);
     let f = fixture::<1, true>();
     f.report.output_debits = leak([
         successor(

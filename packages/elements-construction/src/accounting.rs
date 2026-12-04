@@ -55,10 +55,6 @@ impl ConstructionCharge {
         self.usage
     }
 
-    pub const fn ceilings(&self) -> LocalCeilings {
-        self.ceilings
-    }
-
     fn next_u64(
         current: u64,
         amount: u64,
