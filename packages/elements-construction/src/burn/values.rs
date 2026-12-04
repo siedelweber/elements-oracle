@@ -4,19 +4,7 @@ use elements_oracle::border::FamilyVersion;
 use elements_witness_types::NativeAsset;
 
 use super::port::BurnNativeTypes;
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct UnsignedMagnitude<'a>(&'a [u8]);
-
-impl<'a> UnsignedMagnitude<'a> {
-    pub const fn from_bytes(bytes: &'a [u8]) -> Self {
-        Self(bytes)
-    }
-
-    pub const fn as_bytes(self) -> &'a [u8] {
-        self.0
-    }
-}
+pub use crate::amounts::UnsignedMagnitude;
 
 pub struct BurnEffect<'a> {
     pub token: NativeAsset,

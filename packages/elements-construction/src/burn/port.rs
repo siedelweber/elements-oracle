@@ -6,6 +6,7 @@ use elements_witness_types::NativeAsset;
 
 use super::checking::ComponentNeed;
 use super::values::{SuppliedBurnView, UnsignedMagnitude};
+pub use crate::accounting::ConstructionCallCharge as PortCallCharge;
 
 pub trait BurnNativeTypes: Sized {
     type Context;
@@ -88,15 +89,6 @@ pub struct BurnReport<'a, N: BurnNativeTypes> {
     pub input_credits: &'a [InputCredit<'a, N>],
     pub issuance_credits: &'a [IssuanceCredit<'a, N>],
     pub output_debits: &'a [OutputDebit<'a, N>],
-}
-
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub struct PortCallCharge {
-    pub input_bytes: usize,
-    pub work_units: usize,
-    pub temporary_bytes: usize,
-    pub resident_bytes: usize,
-    pub output_bytes: usize,
 }
 
 pub trait BurnProducerPort: BurnNativeTypes {

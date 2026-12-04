@@ -1,11 +1,10 @@
 //! Supplied burn intent and report consistency (´reg:bguide:modules´).
 
-mod accounting;
 mod checking;
 mod port;
 mod values;
 
-pub use accounting::ConstructionCharge;
+pub use crate::accounting::{ChargeFault, ConstructionCharge};
 pub use checking::{
     CheckedBurnComponent, ComponentAnswer, ComponentNeed, ComponentOutcome, ComponentRefused,
     ReportRole, ValidatedBurnIntent, check_burn_component,

@@ -473,7 +473,9 @@ fn accounting_limits() {
     charge.force_work(u64::MAX);
     assert_eq!(
         charge.reserve_work(1),
-        Err(ComponentNeed::UnrepresentableCharge(Dimension::WorkUnits))
+        Err(crate::accounting::ChargeFault::UnrepresentableCharge(
+            Dimension::WorkUnits
+        ))
     );
     assert_eq!(charge.usage().work_units, u64::MAX);
     let mut adapter = Adapter {
