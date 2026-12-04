@@ -16,9 +16,9 @@
 
 **Decision (One home for daemon exchange)** · `dec:odesign:exchange` The development-chain design's node document owns the shared exchange part of elements-operations: use of the daemon connection/login credential received from operations credential management for each exchange without keeping a durable copy (`dec:chainnode:exchange`), bounded transport decoding and effect classification. This design specifies only the oracle's read needs and their verification. Its callers receive no construction, broadcast or signing capability (`proposal:chainops:ports`), (`proposal:chainops:crates`), (`dec:composition:operations`), (`sig:oevidence:reads`).
 
-**Explanation (Read the arrows as dependencies)** · `expl:odesign:edges` Composition connects the libraries and polls their effects; it does not become an interpreter of the oracle law. The dependency display makes the absent edge important: neither the kernel nor the reading depends on the daemon adapter, and no consumer epoch type crosses into either working library (`expl:composition:edges`), (`def:chaincap:composition`).
+**Explanation (Read the arrows as dependencies)** · `expl:odesign:edges` Composition connects the libraries and polls their effects; it does not become an interpreter of the oracle law. The dependency display makes the absent edge important: neither the kernel nor the reading depends on the daemon adapter, and no consumer epoch type crosses into either working library (`expl:composition:edges`), (`def:chaincap:composition`). It shows the evaluation and reading design, not every library in (`reg:odesign:crates`); construction's separate edges are (`diag:composition:edges`) and (`rule:composition:construction-edges`).
 
-**Diagram (Libraries and supplied ports)** · `diag:odesign:dependencies`
+**Diagram (Evaluation and reading dependencies)** · `diag:odesign:dependencies`
 
 ```text
 composition --> oracle-reading --> oracle-reading-types
