@@ -198,7 +198,7 @@ impl LocalBudget {
         Ok(())
     }
 
-    #[allow(dead_code)] // The private writer only emits on success (´alg:ftotals:account´).
+    #[cfg_attr(not(test), expect(dead_code))] // The private writer only emits on success (´alg:ftotals:account´).
     pub(crate) fn release_output(&mut self, amount: usize) {
         let amount = u64::try_from(amount).expect("reserved amount fits u64");
         self.usage.output_bytes = self

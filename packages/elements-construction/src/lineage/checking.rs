@@ -80,7 +80,6 @@ pub enum LineageRole {
     Candidate,
     Basis,
     RequestedConstants,
-    SuppliedConstants,
     Configuration,
     Applicability,
     SurroundingIntent,
@@ -429,7 +428,7 @@ fn intake<'v, 'a, N: LineageNativeTypes>(
         .ok_or(LineageNeed::MissingOperand(LineageRole::RequestedConstants))?;
     let supplied = view
         .supplied_constants
-        .ok_or(LineageNeed::MissingOperand(LineageRole::SuppliedConstants))?;
+        .ok_or(LineageNeed::MissingOperand(LineageRole::Constants))?;
     let _configuration = view
         .configuration
         .ok_or(LineageNeed::MissingOperand(LineageRole::Configuration))?;

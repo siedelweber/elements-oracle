@@ -118,6 +118,7 @@ impl From<MeterFault> for FrameError {
 pub(crate) struct FrameSize {
     pub count: u64,
     pub bytes: usize,
+    repeated_work: usize,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -355,6 +356,7 @@ pub(crate) fn measure(
     let count =
         u64::try_from(records.len()).map_err(|_| FrameError::Unable(FrameUnable::Length))?;
     let mut bytes = 0usize;
+    let mut repeated_work = 0usize;
     let mut previous: Option<Key> = None;
     let stack = std::mem::size_of::<Key>()
         .checked_add(std::mem::size_of::<FrameSize>())
@@ -377,11 +379,18 @@ pub(crate) fn measure(
                     return Err(FrameError::Refused(FrameRefused::RecordOrder));
                 }
             }
-            budget.reserve_work(sum(current.len, sum(body, 32)?)?)?;
+            let sizing_work = sum(current.len, sum(body, 32)?)?;
+            budget.reserve_work(sizing_work)?;
+            // The writer repeats key construction, record inspection and sizing (´conv:fframe:account´).
+            repeated_work = sum(repeated_work, sum(66, sizing_work)?)?;
             bytes = sum(bytes, sum(1, sum(b_size(current.len)?, b_size(value)?)?)?)?;
             previous = Some(current);
         }
-        Ok(FrameSize { count, bytes })
+        Ok(FrameSize {
+            count,
+            bytes,
+            repeated_work,
+        })
     })();
     budget.release_temp(stack);
     result
@@ -552,11 +561,8 @@ pub(crate) fn write(
         .checked_add(std::mem::size_of::<Key>())
         .and_then(|n| n.checked_add(256))
         .ok_or(FrameError::Unable(FrameUnable::Length))?;
-    let write_work = records
-        .len()
-        .checked_mul(128)
-        .and_then(|overhead| measured.bytes.checked_add(overhead))
-        .ok_or(FrameError::Unable(FrameUnable::Length))?;
+    // Reserve the repeated work and every emitted byte (´conv:fframe:account´).
+    let write_work = sum(measured.repeated_work, measured.bytes)?;
     budget.reserve_temp(stack)?;
     if let Err(fault) = budget.reserve_work(write_work) {
         budget.release_temp(stack);
@@ -953,6 +959,7 @@ mod tests {
         let measured = FrameSize {
             count: 1,
             bytes: 59,
+            repeated_work: 131,
         };
         assert!(!same_measure(
             FrameResult {

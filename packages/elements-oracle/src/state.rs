@@ -97,8 +97,8 @@ fn vector_charge(len: usize) -> Result<usize, MeterFault> {
 }
 
 // Rust's BTreeMap/BTreeSet use bounded-size nodes; 8192 bytes per inserted key
-// cumulatively exceeds all nodes allocated by that insertion, including a
-// cascading split, with allocator overhead and fragmentation here.
+// cumulatively exceeds every node those insertions allocate, including
+// cascading splits, with allocator overhead and fragmentation here.
 // (´bound:ftotals:memory´) (´cav:rvalues:allocation´)
 const NODE_CHARGE: usize = 8192;
 
