@@ -2,7 +2,11 @@
 
 ## Libraries and their callers · `sec:composition:libraries`
 
-**Decision (Five crate responsibilities)** · `dec:composition:crates` oracle-reading-types owns public families, oracle-reading their fold/preparation/comparisons, elements-witness-types native values and ChainReads, elements-oracle the kernel/driver/projection port, and elements-operations daemon exchanges using the credential received from operations credential management for each exchange without keeping a durable copy (`dec:domains:ownership`), (`dec:chainops:configuration-home`).
+**Decision (Six crate responsibilities)** · `dec:composition:crates` oracle-reading-types owns public families, oracle-reading their fold/preparation/comparisons, elements-witness-types native values and ChainReads, elements-oracle the kernel/driver/projection port, and elements-operations daemon exchanges using the credential received from operations credential management for each exchange without keeping a durable copy (`dec:domains:ownership`), (`dec:chainops:configuration-home`). The repository owner assigns the common construction coordinator its own crate, elements-construction, owning issuance, movement and declaration requests and validators, the domain's purpose types, construction answers, shared attempt lifecycle, local reservations and correlation, and locator orchestration (`constr:tattempt:coordinator`), (`proto:tattempt:reservations`), (`judg:tattempt:answer`), (`judg:dconstruct:outcomes`). Its placement admits neither a signing binding nor a native constructor (`gate:tdesign:seams`).
+
+**Argument (Construction has a separate name)** · `arg:composition:construction-name` elements-construction names the responsibility shared by token and declaration operations rather than one output family. A separate crate lets that coordinator use native capabilities without putting its decisions into the thin operations exchange or giving evaluation and reading signing or write capabilities (`dec:composition:crates`), (`dec:composition:operations`), (`arg:composition:separation`).
+
+**Rule (Construction dependency direction)** · `rule:composition:construction-edges` elements-construction may depend on elements-witness-types for native value roles, on elements-oracle only through its public evaluation and recognition calls, and on the separate native construction and write capabilities of elements-operations. Consumer composition calls elements-construction and supplies the admitted wallet signing mapping; the coordinator prepares requests but takes no wallet custody, private key or scheme admission. Neither evaluation nor reading depends on elements-construction or receives its effect capabilities, and elements-operations does not depend on the coordinator or decide its readiness. Shared foundations retain their admission and source-identity requirements (`dec:composition:operations`), (`dec:composition:purposes`), (`sig:tattempt:signing`), (`reg:odesign:foundations`).
 
 **Definition (Adapters at the domain boundary)** · `def:composition:adapters` An adapter, also called a shim, implements a typed port through the consumer's storage or the daemon transport. ChainReads names the witness domain's read-only native-evidence port (`dec:composition:crates`). Composition has its common definition in (`def:chaincap:composition`): it joins these libraries and drives their effects without acquiring their meanings or private keys.
 
@@ -12,6 +16,9 @@
 
 ```text
 consumer composition, adapters and view
+    elements-construction → public elements-oracle calls
+          │       └→ elements-operations
+          └→ elements-witness-types
     oracle-reading             elements-oracle        elements-operations
           │                      │       │                     │
           └→ oracle-reading-types ┘       └→ elements-witness-types ←┘

@@ -12,7 +12,7 @@
 
 **Assumption (The evaluator's basis)** · `assum:practice:evaluation-basis` Evaluation relies on a valid containing branch and authentic configuration, fresh outputs and nonrepeating issuance operands, binding identifiers and sound proofs, isolated token supply and the qualified covenant law that preserves the lineage's handles (`spec:oraclepremise:claims`). Each reliance identifies its applicable claims and distinguishes assumptions from what its evidence establishes; isolation must be established before unique-unit consequences are used (`req:oraclepremise:reliance`), (`claim:oraclepremise:isolation`). Decoding a daemon's bytes or finding that a publication agrees with itself establishes none of these. That limits the offer in (`cav:practice:repository-boundary`).
 
-**Proposal (Five responsibilities)** · `proposal:practice:crate-plan` The five planned oracle libraries separate the work of (`expl:practice:two-questions`) as shown in (`tab:practice:oracle-crates`). Their source concept is the oracle concept, whose crate decision is (`dec:composition:crates`); implementation still follows (`rule:practice:development-order`).
+**Proposal (Six responsibilities)** · `proposal:practice:crate-plan` The six libraries planned in (`tab:practice:oracle-crates`) separate evaluation, reading and construction; the oracle concept's crate decision assigns all six (`dec:composition:crates`). Evaluation and reading answer (`expl:practice:two-questions`), and construction is the separate responsibility that decision adds. Implementation still follows (`rule:practice:development-order`).
 
 **Table (Planned oracle crates)** · `tab:practice:oracle-crates`
 
@@ -23,6 +23,7 @@
 |elements-witness-types|Native chain evidence values and read-port operands|
 |elements-oracle|Evaluation kernel, branch state and the driver that obtains and retains evidence-based results|
 |elements-operations|Bounded exchanges with an Elements daemon using the credential received from operations credential management for each exchange, without a durable copy|
+|elements-construction|Common issuance, movement and declaration coordinator; requests and validators, purpose boundary, locator orchestration, reservations, correlation and construction outcomes|
 
 ## The surrounding system · `sec:practice:surroundings`
 
