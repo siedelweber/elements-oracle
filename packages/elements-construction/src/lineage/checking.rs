@@ -71,14 +71,41 @@ pub enum LineageRefused {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+/// A role named by a local inability (´judg:lcvalues:answers´).
+pub enum LineageRole {
+    Producer,
+    Context,
+    Placement,
+    Funding,
+    Candidate,
+    Basis,
+    RequestedConstants,
+    SuppliedConstants,
+    Configuration,
+    Applicability,
+    SurroundingIntent,
+    Constants,
+    Input,
+    RuleDomain,
+    SpendIntent,
+    Program,
+    Birth,
+    Branch,
+    Availability,
+    PrivateBinding,
+    Binding,
+    Destination,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum LineageNeed {
-    MissingOperand(&'static str),
+    MissingOperand(LineageRole),
     UnsupportedSurroundingForm(UnsupportedFormSubject),
-    UnavailableChargeBound(&'static str),
+    UnavailableChargeBound(LineageRole),
     InsufficientFunds(NativeAsset),
     ExhaustedDimension(Dimension),
     UnrepresentableCharge(Dimension),
-    Capability(&'static str),
+    Capability(LineageRole),
     WarrantAllowance {
         dimension: Dimension,
         reason: ChargeReason,
@@ -268,7 +295,7 @@ fn bounded_eq<T>(
     b: &T,
     bound: Option<usize>,
     same: impl FnOnce(&T, &T) -> bool,
-    role: &'static str,
+    role: LineageRole,
     charge: &mut ConstructionCharge,
 ) -> Result<bool, LineageNeed> {
     let bound = bound.ok_or(LineageNeed::UnavailableChargeBound(role))?;
@@ -340,7 +367,8 @@ fn check_inner<'v, 'w, 'r, 'a, N: LineageProducerPort>(
     let validated = intake(view, charge)?;
     check_warrant(view, warrant, charge)?;
     charge.reserve_work(1)?;
-    let bound = N::producer_call_charge().ok_or(LineageNeed::UnavailableChargeBound("producer"))?;
+    let bound = N::producer_call_charge()
+        .ok_or(LineageNeed::UnavailableChargeBound(LineageRole::Producer))?;
     let reservation = charge.reserve_port(bound)?;
     let report_result = port.report(&validated);
     charge.release_port(reservation)?;
@@ -381,30 +409,36 @@ fn intake<'v, 'a, N: LineageNativeTypes>(
         .and_then(|n| n.checked_add(12))
         .ok_or(LineageNeed::UnrepresentableCharge(Dimension::InputBytes))?;
     charge.input(base)?;
-    let _context = view.context.ok_or(LineageNeed::MissingOperand("context"))?;
+    let _context = view
+        .context
+        .ok_or(LineageNeed::MissingOperand(LineageRole::Context))?;
     let _placement = view
         .placement
-        .ok_or(LineageNeed::MissingOperand("placement"))?;
-    let _funding = view.funding.ok_or(LineageNeed::MissingOperand("funding"))?;
+        .ok_or(LineageNeed::MissingOperand(LineageRole::Placement))?;
+    let _funding = view
+        .funding
+        .ok_or(LineageNeed::MissingOperand(LineageRole::Funding))?;
     let _candidate = view
         .candidate
-        .ok_or(LineageNeed::MissingOperand("candidate"))?;
-    let _basis = view.basis.ok_or(LineageNeed::MissingOperand("basis"))?;
+        .ok_or(LineageNeed::MissingOperand(LineageRole::Candidate))?;
+    let _basis = view
+        .basis
+        .ok_or(LineageNeed::MissingOperand(LineageRole::Basis))?;
     let requested = view
         .requested_constants
-        .ok_or(LineageNeed::MissingOperand("requested constants"))?;
+        .ok_or(LineageNeed::MissingOperand(LineageRole::RequestedConstants))?;
     let supplied = view
         .supplied_constants
-        .ok_or(LineageNeed::MissingOperand("supplied constants"))?;
+        .ok_or(LineageNeed::MissingOperand(LineageRole::SuppliedConstants))?;
     let _configuration = view
         .configuration
-        .ok_or(LineageNeed::MissingOperand("configuration"))?;
+        .ok_or(LineageNeed::MissingOperand(LineageRole::Configuration))?;
     let _applicability = view
         .applicability
-        .ok_or(LineageNeed::MissingOperand("applicability"))?;
+        .ok_or(LineageNeed::MissingOperand(LineageRole::Applicability))?;
     let _surrounding = view
         .surrounding_intent
-        .ok_or(LineageNeed::MissingOperand("surrounding intent"))?;
+        .ok_or(LineageNeed::MissingOperand(LineageRole::SurroundingIntent))?;
     if !amounts::asset_eq(view.selected_asset, view.requested_asset, charge)? {
         return Err(invalid(LineageIntentField::SelectedAsset));
     }
@@ -413,7 +447,7 @@ fn intake<'v, 'a, N: LineageNativeTypes>(
         supplied,
         N::constants_equality_work_bound(),
         N::same_constants,
-        "constants",
+        LineageRole::Constants,
         charge,
     )? {
         return Err(invalid(LineageIntentField::Constants));
@@ -445,7 +479,7 @@ fn intake<'v, 'a, N: LineageNativeTypes>(
                 earlier.identity,
                 N::input_equality_bound(),
                 N::same_input,
-                "input",
+                LineageRole::Input,
                 charge,
             )? {
                 return Err(Failure::Refused(LineageRefused::DuplicateInput));
@@ -486,33 +520,33 @@ fn check_warrant<N: LineageNativeTypes>(
     }
     let configuration = view
         .configuration
-        .ok_or(LineageNeed::MissingOperand("configuration"))?;
+        .ok_or(LineageNeed::MissingOperand(LineageRole::Configuration))?;
     if !bounded_eq(
         configuration,
         view.reliance.subject.configuration,
         N::configuration_equality_work_bound(),
         N::same_configuration,
-        "configuration",
+        LineageRole::Configuration,
         charge,
     )? {
         return Err(invalid(LineageIntentField::Context));
     }
     let constants = view
         .supplied_constants
-        .ok_or(LineageNeed::MissingOperand("constants"))?;
+        .ok_or(LineageNeed::MissingOperand(LineageRole::Constants))?;
     if !bounded_eq(
         constants,
         view.reliance.subject.constants,
         N::constants_equality_work_bound(),
         N::same_constants,
-        "constants",
+        LineageRole::Constants,
         charge,
     )? {
         return Err(invalid(LineageIntentField::Constants));
     }
     match (
         view.applicability
-            .ok_or(LineageNeed::MissingOperand("applicability"))?,
+            .ok_or(LineageNeed::MissingOperand(LineageRole::Applicability))?,
         &view.reliance.subject.applicability,
     ) {
         (Applicability::SelectedBranch { good: a }, Applicability::SelectedBranch { good: b }) => {
@@ -529,7 +563,7 @@ fn check_warrant<N: LineageNativeTypes>(
                 *b,
                 N::rule_domain_equality_work_bound(),
                 N::same_rule_domain,
-                "rule domain",
+                LineageRole::RuleDomain,
                 charge,
             )? {
                 return Err(invalid(LineageIntentField::Applicability));
@@ -553,24 +587,30 @@ fn check_report<N: LineageNativeTypes>(
     report: &LineageReport<'_, N>,
     charge: &mut ConstructionCharge,
 ) -> Result<(), Failure> {
-    let context = view.context.ok_or(LineageNeed::MissingOperand("context"))?;
+    let context = view
+        .context
+        .ok_or(LineageNeed::MissingOperand(LineageRole::Context))?;
     let placement = view
         .placement
-        .ok_or(LineageNeed::MissingOperand("placement"))?;
-    let funding = view.funding.ok_or(LineageNeed::MissingOperand("funding"))?;
+        .ok_or(LineageNeed::MissingOperand(LineageRole::Placement))?;
+    let funding = view
+        .funding
+        .ok_or(LineageNeed::MissingOperand(LineageRole::Funding))?;
     let candidate = view
         .candidate
-        .ok_or(LineageNeed::MissingOperand("candidate"))?;
-    let basis = view.basis.ok_or(LineageNeed::MissingOperand("basis"))?;
+        .ok_or(LineageNeed::MissingOperand(LineageRole::Candidate))?;
+    let basis = view
+        .basis
+        .ok_or(LineageNeed::MissingOperand(LineageRole::Basis))?;
     let surrounding = view
         .surrounding_intent
-        .ok_or(LineageNeed::MissingOperand("surrounding intent"))?;
+        .ok_or(LineageNeed::MissingOperand(LineageRole::SurroundingIntent))?;
     if !bounded_eq(
         context,
         report.context,
         N::context_equality_bound(),
         N::same_context,
-        "context",
+        LineageRole::Context,
         charge,
     )? {
         return Err(inconsistent(LineageReportField::Context));
@@ -580,7 +620,7 @@ fn check_report<N: LineageNativeTypes>(
         report.placement,
         N::placement_equality_bound(),
         N::same_placement,
-        "placement",
+        LineageRole::Placement,
         charge,
     )? {
         return Err(inconsistent(LineageReportField::Placement));
@@ -590,7 +630,7 @@ fn check_report<N: LineageNativeTypes>(
         report.funding,
         N::funding_equality_bound(),
         N::same_funding,
-        "funding",
+        LineageRole::Funding,
         charge,
     )? {
         return Err(inconsistent(LineageReportField::Funding));
@@ -600,7 +640,7 @@ fn check_report<N: LineageNativeTypes>(
         report.candidate,
         N::candidate_equality_bound(),
         N::same_candidate,
-        "candidate",
+        LineageRole::Candidate,
         charge,
     )? {
         return Err(inconsistent(LineageReportField::Candidate));
@@ -610,7 +650,7 @@ fn check_report<N: LineageNativeTypes>(
         report.basis,
         N::basis_equality_bound(),
         N::same_basis,
-        "basis",
+        LineageRole::Basis,
         charge,
     )? {
         return Err(inconsistent(LineageReportField::Basis));
@@ -620,7 +660,7 @@ fn check_report<N: LineageNativeTypes>(
         report.surrounding_intent,
         N::spend_intent_equality_bound(),
         N::same_spend_intent,
-        "surrounding intent",
+        LineageRole::SurroundingIntent,
         charge,
     )? {
         return Err(inconsistent(LineageReportField::SurroundingIntent));
@@ -644,7 +684,7 @@ fn check_report<N: LineageNativeTypes>(
                 earlier.identity,
                 N::input_equality_bound(),
                 N::same_input,
-                "input",
+                LineageRole::Input,
                 charge,
             )? {
                 return Err(inconsistent(LineageReportField::Input(index)));
@@ -658,7 +698,7 @@ fn check_report<N: LineageNativeTypes>(
                 intent.identity,
                 N::input_equality_bound(),
                 N::same_input,
-                "input",
+                LineageRole::Input,
                 charge,
             )? {
                 matches += 1;
@@ -678,7 +718,7 @@ fn check_report<N: LineageNativeTypes>(
                 row.identity,
                 N::input_equality_bound(),
                 N::same_input,
-                "input",
+                LineageRole::Input,
                 charge,
             )? {
                 matches += 1;
@@ -712,7 +752,7 @@ fn check_input<N: LineageNativeTypes>(
         row.spend_intent,
         N::spend_intent_equality_bound(),
         N::same_spend_intent,
-        "spend intent",
+        LineageRole::SpendIntent,
         charge,
     )? {
         return Err(inconsistent(LineageReportField::Input(index)));
@@ -728,6 +768,8 @@ fn check_input<N: LineageNativeTypes>(
             },
             LineageInputRole::Handle,
         ) => {
+            // Supplied and reported binding, then six reported handle presences (´conv:lccharge:units´).
+            charge.input(8)?;
             if intent.binding.is_some() {
                 return Err(inconsistent(LineageReportField::Binding(index)));
             }
@@ -755,7 +797,7 @@ fn check_input<N: LineageNativeTypes>(
                     rp,
                     N::program_equality_work_bound(),
                     N::same_program,
-                    "program",
+                    LineageRole::Program,
                     charge,
                 )?
                 || !bounded_eq(
@@ -763,7 +805,7 @@ fn check_input<N: LineageNativeTypes>(
                     rc,
                     N::constants_equality_work_bound(),
                     N::same_constants,
-                    "constants",
+                    LineageRole::Constants,
                     charge,
                 )?
                 || !bounded_eq(
@@ -771,7 +813,7 @@ fn check_input<N: LineageNativeTypes>(
                     rb,
                     N::birth_equality_bound(),
                     N::same_birth,
-                    "birth",
+                    LineageRole::Birth,
                     charge,
                 )?
                 || !bounded_eq(
@@ -779,7 +821,7 @@ fn check_input<N: LineageNativeTypes>(
                     rbr,
                     N::branch_equality_bound(),
                     N::same_branch,
-                    "branch",
+                    LineageRole::Branch,
                     charge,
                 )?
                 || !bounded_eq(
@@ -787,7 +829,7 @@ fn check_input<N: LineageNativeTypes>(
                     ra,
                     N::availability_equality_bound(),
                     N::same_availability,
-                    "availability",
+                    LineageRole::Availability,
                     charge,
                 )?
             {
@@ -801,18 +843,20 @@ fn check_input<N: LineageNativeTypes>(
         | (InputRole::Funding, LineageInputRole::Funding)
         | (InputRole::Surrounding, LineageInputRole::Surrounding)
         | (InputRole::Issuing, LineageInputRole::Issuing) => {
+            // The supplied and reported private-binding presences (´conv:lccharge:units´).
+            charge.input(2)?;
             let expected = intent
                 .binding
-                .ok_or(LineageNeed::MissingOperand("private binding"))?;
+                .ok_or(LineageNeed::MissingOperand(LineageRole::PrivateBinding))?;
             let reported = row
                 .binding
-                .ok_or(LineageNeed::MissingOperand("private binding"))?;
+                .ok_or(LineageNeed::MissingOperand(LineageRole::PrivateBinding))?;
             if !bounded_eq(
                 expected,
                 reported,
                 N::binding_equality_bound(),
                 N::same_binding,
-                "binding",
+                LineageRole::Binding,
                 charge,
             )? {
                 return Err(inconsistent(LineageReportField::Binding(index)));
@@ -854,25 +898,25 @@ fn check_outputs<N: LineageNativeTypes>(
                         view.reliance.expected.program,
                         N::program_equality_work_bound(),
                         N::same_program,
-                        "program",
+                        LineageRole::Program,
                         charge,
                     )?
                     || !bounded_eq(
                         *constants,
                         view.supplied_constants
-                            .ok_or(LineageNeed::MissingOperand("constants"))?,
+                            .ok_or(LineageNeed::MissingOperand(LineageRole::Constants))?,
                         N::constants_equality_work_bound(),
                         N::same_constants,
-                        "constants",
+                        LineageRole::Constants,
                         charge,
                     )?
                     || !bounded_eq(
                         *destination,
                         view.successor_destination
-                            .ok_or(LineageNeed::MissingOperand("destination"))?,
+                            .ok_or(LineageNeed::MissingOperand(LineageRole::Destination))?,
                         N::destination_equality_bound(),
                         N::same_destination,
-                        "destination",
+                        LineageRole::Destination,
                         charge,
                     )?
                 {
@@ -946,7 +990,7 @@ where
                 allowed_destination,
                 N::destination_equality_bound(),
                 N::same_destination,
-                "destination",
+                LineageRole::Destination,
                 charge,
             )?
         {

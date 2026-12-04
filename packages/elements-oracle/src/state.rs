@@ -97,7 +97,8 @@ fn vector_charge(len: usize) -> Result<usize, MeterFault> {
 }
 
 // Rust's BTreeMap/BTreeSet use bounded-size nodes; 8192 bytes per inserted key
-// conservatively covers one node, its allocator overhead and fragmentation here.
+// cumulatively exceeds all nodes allocated by that insertion, including a
+// cascading split, with allocator overhead and fragmentation here.
 // (´bound:ftotals:memory´) (´cav:rvalues:allocation´)
 const NODE_CHARGE: usize = 8192;
 
@@ -430,9 +431,11 @@ fn prepare_inner<B>(request: &GrossRequest<'_, B>, budget: &mut LocalBudget) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::predicates::{BurnResult, Family, FamilyFields, FamilyObservation, burn};
+    use crate::predicates::{
+        AssumedFixtureBasis, BurnResult, Family, FamilyFields, FamilyObservation, burn,
+    };
     use crate::records::{RecordRef, measure, write};
-    use elements_witness_types::{AssetField, OutputFields, Sign, ValueField};
+    use elements_witness_types::{AssetField, BlockHash, OutputFields, Sign, ValueField};
 
     fn ceilings() -> LocalCeilings {
         LocalCeilings {
@@ -509,7 +512,8 @@ mod tests {
     #[test]
     fn gross_patch_isolation() {
         // (´verif:ftotals:patch´)
-        let basis = ();
+        let claims = ["supplied predecessor coverage"];
+        let basis = AssumedFixtureBasis::assume(BlockHash::from_bytes([1; 32]), &claims);
         let a = NativeAsset::from_bytes([1; 32]);
         let b = NativeAsset::from_bytes([2; 32]);
         let first = OutputSubject::new(TransactionId::from_bytes([3; 32]), 0);
@@ -616,7 +620,7 @@ mod tests {
         assert_eq!(priors[0], (a, PriorTotal::Present(&[7])));
 
         // (´inv:oracleanswers:grounds´) (´inv:composition:exact-amounts´)
-        let other_basis = ();
+        let other_basis = AssumedFixtureBasis::assume(BlockHash::from_bytes([2; 32]), &claims);
         let wrong = GrossReply {
             basis: &other_basis,
             usage: answer.usage(),
@@ -670,7 +674,8 @@ mod tests {
     #[test]
     fn computed_total_frame() {
         // (´verif:fframe:integration´)
-        let basis = ();
+        let claims = ["supplied predecessor coverage"];
+        let basis = AssumedFixtureBasis::assume(BlockHash::from_bytes([1; 32]), &claims);
         let asset = NativeAsset::from_bytes(core::array::from_fn(|i| i as u8));
         let first = OutputSubject::new(TransactionId::from_bytes([1; 32]), 0);
         let second = OutputSubject::new(TransactionId::from_bytes([2; 32]), 0);

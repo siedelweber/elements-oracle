@@ -14,7 +14,7 @@ use elements_oracle::border::{
 };
 
 struct Role<const F: u8, const R: u8>(u8);
-#[allow(dead_code)] // Carried roles are deliberately opaque (´arg:lcvalues:bounds´).
+#[expect(dead_code)] // Carried roles are deliberately opaque (´arg:lcvalues:bounds´).
 struct Carry(u8);
 
 thread_local! {
@@ -284,7 +284,8 @@ impl<const F: u8, const B: bool> LineageProducerPort for Adapter<F, B> {
         if let Some(reason) = self.report_need {
             return Err(reason);
         }
-        self.report.ok_or(LineageNeed::Capability("producer"))
+        self.report
+            .ok_or(LineageNeed::Capability(LineageRole::Producer))
     }
 }
 
@@ -976,7 +977,7 @@ fn lineage_intake() {
     f.view.context = None;
     assert_eq!(
         run(f).0,
-        Summary::Need(LineageNeed::MissingOperand("context"))
+        Summary::Need(LineageNeed::MissingOperand(LineageRole::Context))
     );
     let f = fixture::<1, true>();
     f.view.fixed_deposit = mag(&[0, 0]);
@@ -1521,7 +1522,7 @@ fn lineage_report() {
     }]);
     assert_eq!(
         run(f).0,
-        Summary::Need(LineageNeed::MissingOperand("private binding"))
+        Summary::Need(LineageNeed::MissingOperand(LineageRole::PrivateBinding))
     );
 
     let f = fixture::<1, true>();
@@ -1602,7 +1603,7 @@ fn lineage_outcome_reasons() {
     let (result, calls, _) = run(f);
     assert_eq!(
         result,
-        Summary::Need(LineageNeed::UnavailableChargeBound("producer"))
+        Summary::Need(LineageNeed::UnavailableChargeBound(LineageRole::Producer))
     );
     assert_eq!(calls, 0);
     PRODUCER_BOUND_AVAILABLE.with(|available| available.set(true));
@@ -1613,7 +1614,7 @@ fn lineage_outcome_reasons() {
     let answer = check_lineage_component(&*f.view, &warrant, &mut port, &mut charge);
     assert!(matches!(
         answer.outcome(),
-        LineageComponentOutcome::ComponentNeed(LineageNeed::Capability("producer"))
+        LineageComponentOutcome::ComponentNeed(LineageNeed::Capability(LineageRole::Producer))
     ));
     let f = fixture::<1, true>();
     let mut port = adapter::<1, true>(Some(&*f.report));
@@ -1681,7 +1682,9 @@ fn lineage_outcome_reasons() {
     let answer = check_lineage_component(&*f.view, &warrant, &mut port, &mut charge);
     assert!(matches!(
         answer.outcome(),
-        LineageComponentOutcome::ComponentNeed(LineageNeed::UnavailableChargeBound("context"))
+        LineageComponentOutcome::ComponentNeed(LineageNeed::UnavailableChargeBound(
+            LineageRole::Context
+        ))
     ));
     assert_eq!(port.calls.get(), 1);
     assert_eq!(CONTEXT_CALLS.with(Cell::get), 0);
@@ -1746,7 +1749,9 @@ fn lineage_answer_grounds() {
                     &warrant,
                     Some(&*f.report),
                     charge.usage(),
-                    LineageComponentOutcome::ComponentNeed(LineageNeed::Capability("wrong")),
+                    LineageComponentOutcome::ComponentNeed(LineageNeed::Capability(
+                        LineageRole::Context,
+                    )),
                 );
             }))
             .is_err()

@@ -23,7 +23,7 @@ impl<const F: u8, const R: u8> Opaque<F, R> {
     }
 }
 
-#[allow(dead_code)] // Carried-only fixture values are deliberately never inspected (´arg:lwvalues:bounds´).
+#[expect(dead_code)] // Carried-only fixture values are deliberately never inspected (´arg:lwvalues:bounds´).
 struct Carried<const F: u8, const R: u8>(u8);
 
 fn same<const F: u8, const R: u8>(left: &Opaque<F, R>, right: &Opaque<F, R>) -> bool {
@@ -392,6 +392,27 @@ fn warrant_roles_and_borrowing() {
         assert!(!answer.request().verifier_association.is_admitted());
         assert!(EQUALITY_CALLS.with(Cell::get) > 0);
         assert_eq!(verifier_calls(), (0, 0));
+
+        let mut account = copy_account(fixture.account);
+        account.identity.source = leak(Opaque::<F, 0>::new(1));
+        account.identity.native_rules = leak(Opaque::<F, 1>::new(2));
+        account.identity.recipe = leak(Opaque::<F, 2>::new(3));
+        account.identity.program = leak(Opaque::<F, 3>::new(4));
+        account.subject.configuration = leak(Opaque::<F, 4>::new(5));
+        account.subject.constants = leak(Opaque::<F, 5>::new(6));
+        assert!(!ptr::eq(
+            account.identity.source,
+            fixture.reliance.expected.source
+        ));
+        assert!(!ptr::eq(
+            account.subject.constants,
+            fixture.reliance.subject.constants
+        ));
+        let distinct = altered(&fixture, account, copy_reliance(fixture.reliance));
+        assert_eq!(
+            run(distinct, limits()).0,
+            WarrantOutcome::Need(WarrantNeed::PolicyAdmission)
+        );
     }
     family::<1>();
     family::<2>();

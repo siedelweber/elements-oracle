@@ -9,7 +9,7 @@ use crate::predicates::{
 };
 
 mod warrant;
-#[allow(unused_imports)]
+#[expect(unused_imports)]
 // The crate-private composition entry is reserved for its caller (´sig:lwcheck:call´).
 pub(crate) use warrant::check_realization_use_with_budget;
 pub use warrant::{
@@ -451,6 +451,7 @@ mod tests {
         AssumedFixtureBasis, Family, FamilyFields, FamilyObservation, LocalOutcome, LocalRequest,
         LocalValue, Query, Unable, candidate, qualify, qualify_with_budget,
     };
+    use crate::state::{GrossOutcome, GrossRequest, GrossUnable, PriorTotal, prepare_with_budget};
     use elements_witness_types::{BlockHash, TransactionId};
 
     fn declaration_ceilings() -> LocalCeilings {
@@ -574,6 +575,36 @@ mod tests {
             budget.reserve_work(1),
             Err(MeterFault::Unrepresentable(Dimension::WorkUnits))
         );
+
+        let claims = ["supplied predecessor coverage"];
+        let basis = AssumedFixtureBasis::assume(BlockHash::from_bytes([1; 32]), &claims);
+        let asset = elements_witness_types::NativeAsset::from_bytes([2; 32]);
+        let priors = [(asset, PriorTotal::Absent)];
+        let request = GrossRequest {
+            basis: &basis,
+            priors: &priors,
+            contributions: &[],
+        };
+        let mut shared = LocalBudget::new(LocalCeilings {
+            input_bytes: 33,
+            work_units: u64::MAX,
+            temporary_bytes: u64::MAX,
+            resident_bytes: u64::MAX,
+            output_bytes: u64::MAX,
+        });
+        assert!(matches!(
+            prepare_with_budget(&request, &mut shared),
+            GrossOutcome::Prepared(_)
+        ));
+        let first = shared.usage();
+        assert_eq!(first.input_bytes, 33);
+        assert!(matches!(
+            prepare_with_budget(&request, &mut shared),
+            GrossOutcome::Unable(GrossUnable::Exhausted(Dimension::InputBytes))
+        ));
+        assert_eq!(shared.usage().input_bytes, first.input_bytes);
+        assert_eq!(shared.usage().work_units, first.work_units);
+        assert!(shared.usage().temporary_high_water >= first.temporary_high_water);
     }
 
     /// ´test:unit:supplied-declaration-retains-subject´

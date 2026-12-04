@@ -402,6 +402,23 @@ fn accounting_limits() {
     let f = fixture::<1, true, true>();
     let baseline = run(f.view, Some(f.report), limits());
     assert_eq!(baseline.0, ComponentNeedOrRefused::Checked);
+    let mut adapter = Adapter {
+        report: Some(f.report),
+        calls: Cell::new(0),
+    };
+    let mut shared = ConstructionCharge::new(limits());
+    shared.reserve_temp(17).unwrap();
+    let prior = shared.usage();
+    let answer = check_burn_component(f.view, &mut adapter, &mut shared);
+    assert!(matches!(
+        answer.outcome(),
+        ComponentOutcome::ComponentChecked(_)
+    ));
+    assert_eq!(adapter.calls.get(), 1);
+    assert_eq!(shared.usage().temporary_bytes, prior.temporary_bytes);
+    assert!(shared.usage().temporary_high_water >= prior.temporary_high_water);
+    shared.release_temp(17).unwrap();
+    assert_eq!(shared.usage().temporary_bytes, 0);
     for dimension in [
         Dimension::InputBytes,
         Dimension::WorkUnits,
@@ -614,9 +631,9 @@ fn report_consistency() {
         ComponentNeedOrRefused::Refused(ComponentRefused::InconsistentReport(ReportRole::Funding))
     );
 
-    for (token, amount, version, position) in [
-        (asset(2), mag(&[3]), version(), 0),
-        (asset(1), mag(&[4]), version(), 0),
+    for (token, amount, version, position, expected) in [
+        (asset(2), mag(&[3]), version(), 0, ReportRole::Effect(0)),
+        (asset(1), mag(&[4]), version(), 0, ReportRole::Effect(0)),
         (
             asset(1),
             mag(&[3]),
@@ -626,18 +643,19 @@ fn report_consistency() {
                 patch: 1,
             },
             0,
+            ReportRole::Effect(0),
         ),
-        (asset(1), mag(&[3]), version(), 1),
+        (asset(1), mag(&[3]), version(), 1, ReportRole::Output(1)),
     ] {
         let mut report = copy_report(f.report);
         report.output_debits = leak([
             burn_row(&f, position, 0, token, amount, version),
             fee_row::<1>(1, mag(&[1])),
         ]);
-        assert!(matches!(
+        assert_eq!(
             run_report(&f, report),
-            ComponentNeedOrRefused::Refused(ComponentRefused::InconsistentReport(_))
-        ));
+            ComponentNeedOrRefused::Refused(ComponentRefused::InconsistentReport(expected))
+        );
     }
     let mut report = copy_report(f.report);
     report.output_debits = leak([

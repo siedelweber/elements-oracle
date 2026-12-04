@@ -9,7 +9,7 @@ pub use crate::accounting::{ChargeFault, ConstructionCallCharge, ConstructionCha
 pub use crate::amounts::UnsignedMagnitude;
 pub use checking::{
     CheckedLineageComponent, LineageComponentAnswer, LineageComponentOutcome, LineageIntentField,
-    LineageNeed, LineageRefused, LineageReportField, UnsupportedFormSubject,
+    LineageNeed, LineageRefused, LineageReportField, LineageRole, UnsupportedFormSubject,
     ValidatedLineageIntent, check_lineage_component,
 };
 pub use port::{
