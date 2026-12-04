@@ -41,4 +41,4 @@
 
 **Fact (Licences)** · `fact:practice:licences` First-party code is licensed under AGPL-3.0-only in [LICENSE-CODE](LICENSE-CODE). First-party documentation is dedicated under CC0-1.0 in [LICENSE-DOCS](LICENSE-DOCS).
 
-**Credit (Imported documentation)** · `credit:practice:import-origin` The label export described in (`fact:practice:imported-registry`) comes from peer-network-rs's CC0 documentation. The first-party scope of (`fact:practice:licences`) does not turn imported text into this repository's authorship.
+**Credit (Imported documentation)** · `credit:practice:import-origin` The label exports described in (`fact:practice:imported-registry`) come from peer-network-rs's and descriptor-wallet's CC0 documentation. The first-party scope of (`fact:practice:licences`) does not turn imported text into this repository's authorship.
