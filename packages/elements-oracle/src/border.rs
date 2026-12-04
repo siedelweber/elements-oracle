@@ -1,4 +1,4 @@
-//! Invocation accounting for supplied values and owned results, and supplied declaration recognition (´def:winputs:budget´) (´alg:ftotals:account´) (´def:dgrecognize:scope´).
+//! Invocation accounting, supplied declaration recognition and lineage warrant checking (´def:winputs:budget´) (´alg:ftotals:account´) (´def:dgrecognize:scope´) (´def:lwguide:scope´).
 
 use core::mem::size_of;
 use core::ptr;
@@ -6,6 +6,19 @@ use elements_witness_types::{OutputSubject, TransactionId};
 
 use crate::predicates::{
     self, DeclarationResult, FamilyObservation, MissingOperand, Refused, Unable,
+};
+
+mod warrant;
+#[allow(unused_imports)]
+// The crate-private composition entry is reserved for its caller (´sig:lwcheck:call´).
+pub(crate) use warrant::check_realization_use_with_budget;
+pub use warrant::{
+    Applicability, ChargeReason, ClaimBasis, ClaimStatus, CovenantSubject, CoverageRow,
+    EnvelopeCoverage, EqualityRole, EvidenceItem, EvidenceKind, Premise, PremisePolicy,
+    RealizationAccount, RealizationIdentity, RealizationVerifier, RelianceSubject, SubjectField,
+    VerificationReport, VerifiedCoverageRow, VerifierAssociation, VerifierCallCharge,
+    WarrantAnswer, WarrantNativeTypes, WarrantNeed, WarrantOutcome, WarrantRefused, WarrantRequest,
+    check_realization_use,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
