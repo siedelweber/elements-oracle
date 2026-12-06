@@ -5,20 +5,23 @@ use elements_witness_types::{NativeAsset, TransactionId};
 use crate::border::{LocalBudget, MeterFault};
 use crate::state::GrossMagnitude;
 
-#[derive(Clone, Copy)]
-pub(crate) struct NativeOutpoint {
+/// A raw transaction and its output index (´def:fnormvalues:records´).
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub struct NativeOutpoint {
     pub transaction: TransactionId,
     pub index: u64,
 }
 
-#[derive(Clone, Copy)]
-pub(crate) struct Coordinate {
+/// An optional endpoint and its supplied window identity (´def:fnormvalues:records´).
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub struct Coordinate {
     pub endpoint: Option<TransactionId>,
     pub window: [u8; 32],
 }
 
-#[derive(Clone, Copy)]
-pub(crate) struct TokenValue {
+/// Supplied supported-prefix fields for a Token record (´def:fnormvalues:records´).
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub struct TokenValue {
     pub origin: NativeOutpoint,
     pub frontier: NativeOutpoint,
     pub continuity: u8,
@@ -27,21 +30,24 @@ pub(crate) struct TokenValue {
     pub last_gap: Option<TransactionId>,
 }
 
-#[derive(Clone, Copy)]
-pub(crate) struct GapValue {
+/// Supplied links and attached coordinate for a present Gap (´def:fnormvalues:records´).
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub struct GapValue {
     pub preceding: Option<TransactionId>,
     pub following: Option<TransactionId>,
     pub attached: Coordinate,
 }
 
+/// The two publication families in the record catalogue (´tab:ostate:records´).
 #[derive(Clone, Copy)]
-pub(crate) enum PublicationFamily {
+pub enum PublicationFamily {
     Origin,
     Entry,
 }
 
+/// Supplied publication identity and length fields (´def:fnormvalues:records´).
 #[derive(Clone, Copy)]
-pub(crate) struct PublicationValue<'a> {
+pub struct PublicationValue<'a> {
     pub family: PublicationFamily,
     pub predecessor: Option<&'a [u8]>,
     pub name: &'a [u8],
@@ -50,7 +56,7 @@ pub(crate) struct PublicationValue<'a> {
 
 /// Borrowed record values in the canonical catalogue (´def:fframe:records´).
 #[derive(Clone, Copy)]
-pub(crate) enum RecordRef<'a> {
+pub enum RecordRef<'a> {
     Gross {
         asset: &'a NativeAsset,
         total: &'a GrossMagnitude,
@@ -208,7 +214,7 @@ fn value_size(record: RecordRef<'_>) -> Result<usize, FrameError> {
     }
 }
 
-fn supplied_size(record: RecordRef<'_>) -> Result<usize, FrameError> {
+pub(crate) fn supplied_size(record: RecordRef<'_>) -> Result<usize, FrameError> {
     let optional = |present: bool| if present { 33 } else { 1 };
     let coordinate = |value: Coordinate| sum(optional(value.endpoint.is_some()), 32);
     match record {
@@ -261,19 +267,19 @@ fn supplied_size(record: RecordRef<'_>) -> Result<usize, FrameError> {
 }
 
 #[derive(Clone, Copy)]
-struct Key {
-    kind: u8,
-    bytes: [u8; 64],
-    len: usize,
+pub(crate) struct Key {
+    pub(crate) kind: u8,
+    pub(crate) bytes: [u8; 64],
+    pub(crate) len: usize,
 }
 
 impl Key {
-    fn as_bytes(&self) -> &[u8] {
+    pub(crate) fn as_bytes(&self) -> &[u8] {
         &self.bytes[..self.len]
     }
 }
 
-fn key(record: RecordRef<'_>) -> Result<Key, FrameError> {
+pub(crate) fn key(record: RecordRef<'_>) -> Result<Key, FrameError> {
     let mut bytes = [0; 64];
     let (kind, len) = match record {
         RecordRef::Gross { asset, .. } => {
@@ -308,7 +314,7 @@ fn key(record: RecordRef<'_>) -> Result<Key, FrameError> {
     Ok(Key { kind, bytes, len })
 }
 
-fn validate(record: RecordRef<'_>, budget: &mut LocalBudget) -> Result<(), FrameError> {
+pub(crate) fn validate(record: RecordRef<'_>, budget: &mut LocalBudget) -> Result<(), FrameError> {
     budget.reserve_work(1)?;
     match record {
         RecordRef::Gross { total, .. } => {

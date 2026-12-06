@@ -8,6 +8,8 @@ use elements_witness_types::{NativeAsset, OutputSubject, TransactionId};
 use crate::border::{Dimension, LocalBudget, LocalCeilings, LocalUsage, MeterFault};
 use crate::predicates::BurnContribution;
 
+pub(crate) mod final_records;
+
 /// A shortest, nonempty unsigned big-endian magnitude (´def:ftotals:amount´).
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct GrossMagnitude {

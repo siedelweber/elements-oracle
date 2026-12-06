@@ -8,6 +8,16 @@ use crate::predicates::{
     self, DeclarationResult, FamilyObservation, MissingOperand, Refused, Unable,
 };
 
+pub use crate::records::{
+    Coordinate, GapValue, NativeOutpoint, PublicationFamily, PublicationValue, RecordRef,
+    TokenValue,
+};
+pub use crate::state::final_records::{
+    FinalPublication, FinalRecordChange, FinalRecordLocation, FinalRecordsAnswer, FinalRecordsNeed,
+    FinalRecordsOutcome, FinalRecordsRefused, FinalRecordsRequest, FinalRecordsUnable, PriorRecord,
+    write_final_records,
+};
+
 mod warrant;
 #[expect(unused_imports)]
 // The crate-private composition entry is reserved for its caller (´sig:lwcheck:call´).
