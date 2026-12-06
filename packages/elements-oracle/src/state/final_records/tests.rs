@@ -96,9 +96,19 @@ fn final_record_delta() {
     let asset = NativeAsset::from_bytes([1; 32]);
     let handle = TransactionId::from_bytes([2; 32]);
     let nine = gross(&[0, 9]);
+    let unchanged_nine = gross(&[0, 9]);
+    let reverted_nine = gross(&[0, 9]);
     let gross_row = RecordRef::Gross {
         asset: &asset,
         total: &nine,
+    };
+    let unchanged_gross = RecordRef::Gross {
+        asset: &asset,
+        total: &unchanged_nine,
+    };
+    let reverted_gross = RecordRef::Gross {
+        asset: &asset,
+        total: &reverted_nine,
     };
     let token_row = token(&asset, [4; 32]);
     let present_gap = gap(&asset, handle, [4; 32]);
@@ -109,7 +119,7 @@ fn final_record_delta() {
     };
     let unchanged = [
         FinalRecordChange {
-            predecessor: PriorRecord::Present(gross_row),
+            predecessor: PriorRecord::Present(unchanged_gross),
             final_value: gross_row,
         },
         FinalRecordChange {
@@ -130,8 +140,12 @@ fn final_record_delta() {
         }
     );
     assert!(bytes.iter().all(|byte| *byte == 0x5a));
-    // A reverted edit has the same supplied final/predecessor pair.
-    let (reverted, _, _) = outcome(&request(&fixture, &unchanged, &[], &[]));
+    // A reverted edit has equal contents in separate predecessor and final storage.
+    let reverted_changes = [FinalRecordChange {
+        predecessor: PriorRecord::Present(reverted_gross),
+        final_value: gross_row,
+    }];
+    let (reverted, _, _) = outcome(&request(&fixture, &reverted_changes, &[], &[]));
     assert_eq!(reverted, result);
 
     for predecessor in [PriorRecord::Absent, PriorRecord::Present(tombstone)] {
@@ -316,7 +330,41 @@ fn final_record_associations() {
     assert_eq!(bytes[66], 5);
     assert!(bytes[182..].iter().all(|byte| *byte == 0x5a));
 
+    let direct_names = [unused_name];
+    let direct_publication = [FinalPublication {
+        record: publications[0].record,
+        required_windows: &[],
+        required_key_sets: &direct_names,
+    }];
+    let (result, bytes, _) = outcome(&request(
+        &fixture,
+        &[],
+        &[catalogue[4]],
+        &direct_publication,
+    ));
+    assert_eq!(
+        result,
+        FinalRecordsOutcome::Framed {
+            count: 2,
+            written: 182
+        }
+    );
+    assert_eq!(bytes[0], 4);
+    assert_eq!(&bytes[9..41], &unused_name);
+    assert_eq!(bytes[66], 5);
+    assert!(bytes[182..].iter().all(|byte| *byte == 0x5a));
+
     let absent_window = [catalogue[1], catalogue[2]];
+    let gap_only = [changes[1]];
+    let (result, bytes, _) = outcome(&request(&fixture, &gap_only, &absent_window, &[]));
+    assert_eq!(
+        result,
+        FinalRecordsOutcome::Need {
+            location: FinalRecordLocation::Change(0),
+            reason: FinalRecordsNeed::MissingWindow(identity),
+        }
+    );
+    assert!(bytes.iter().all(|byte| *byte == 0x5a));
     let (result, bytes, _) = outcome(&request(&fixture, &changes, &absent_window, &[]));
     assert_eq!(
         result,

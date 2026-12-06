@@ -175,14 +175,6 @@ fn frame_error(error: FrameError, location: FinalRecordLocation) -> FinalRecords
     match error {
         FrameError::Unable(error) => frame_unable(error),
         FrameError::Refused(reason) => {
-            if reason == FrameRefused::RecordOrder {
-                // (´inv:oraclestore:same-records´)
-                debug_assert!(
-                    reason != FrameRefused::RecordOrder,
-                    "a canonical stream cannot have out-of-order records"
-                );
-                unreachable!("canonical stream order was checked before framing");
-            }
             let reason = match reason {
                 FrameRefused::ZeroGross => FinalRecordsRefused::ZeroGross,
                 FrameRefused::Continuity => FinalRecordsRefused::Continuity,
@@ -190,7 +182,10 @@ fn frame_error(error: FrameError, location: FinalRecordLocation) -> FinalRecords
                 FrameRefused::WindowOrder => FinalRecordsRefused::WindowOrder,
                 FrameRefused::NameWidth => FinalRecordsRefused::NameWidth,
                 FrameRefused::PublicationPredecessor => FinalRecordsRefused::PublicationPredecessor,
-                FrameRefused::RecordOrder => unreachable!(),
+                // (´inv:oraclestore:same-records´) The stream order is checked before framing.
+                FrameRefused::RecordOrder => {
+                    unreachable!("canonical stream order was checked before framing")
+                }
             };
             FinalRecordsOutcome::Refused { location, reason }
         }
