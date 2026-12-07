@@ -68,7 +68,7 @@
 
 ## Cost and the boundary of the answer · `sec:oracleanswers:limits`
 
-**Algorithm (Membership without a union)** · `alg:oracleanswers:membership` Index declared-word-to-KeySet incidence, memoize distinct row-version/word questions and intersect the shorter lists without materializing token word unions (`def:oracledocs:key-set`). For each act, test words from its supplied set against the row selected by its recorded author's opening; any match suffices. Order and duplicates do not change the result, and scanning supplied operands is charged even when their membership queries are memoized (`cond:oracleread:authority`).
+**Algorithm (Membership without a union)** · `alg:oracleanswers:membership` Index declared-word-to-KeySet incidence, memoize distinct row-version/word questions and intersect the shorter lists without materializing token word unions (`def:oracledocs:key-set`). For each act, test words from its supplied set against the row selected by its recorded author's opening; any match suffices. Order and duplicates do not change the result. The admitted input and algorithmic bound includes the supplied-operand scan even when membership queries are memoized (`cond:oracleread:authority`), (`bound:oracleanswers:membership`), (`req:composition:iteration`).
 
 **Bound (The reading's own inputs)** · `bound:oracleanswers:membership` For R row/KeySet incidences, L word/KeySet incidences and Q distinct row-version/word queries, Cauchy–Schwarz bounds the sum of min(r,l) by √(QRL), apart from ordered lookup (`alg:oracleanswers:membership`). Per-act sets add their supplied-word scan and per-act existential aggregation; duplicate queries reuse the memo. These are reading inputs, not a chain-byte allowance.
 
