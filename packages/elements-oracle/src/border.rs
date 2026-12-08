@@ -1,4 +1,4 @@
-//! Supplied declaration recognition and lineage warrant checking (´def:dgrecognize:scope´) (´def:lwguide:scope´).
+//! Supplied declaration, lineage warrant and selection checks (´def:dgrecognize:scope´) (´def:lwguide:scope´) (´def:scguide:scope´).
 
 use core::ptr;
 use elements_witness_types::{OutputSubject, TransactionId};
@@ -24,6 +24,14 @@ pub use warrant::{
     RealizationVerifier, RelianceSubject, SubjectField, VerificationReport, VerifiedCoverageRow,
     VerifierAssociation, WarrantAnswer, WarrantNativeTypes, WarrantNeed, WarrantOutcome,
     WarrantRefused, WarrantRequest, check_realization_use,
+};
+
+mod selection;
+pub use selection::{
+    AvailableSelectionBasis, ClaimAssociation, ClaimValues, MarkerSelection, ScopeAssociation,
+    SelectionChange, SelectionCheck, SelectionClaim, SelectionIntent, SelectionLocation,
+    SelectionNativeTypes, SelectionNeed, SelectionOutcome, SelectionRefused, SelectionRole,
+    SelectionSupport, SelectionSupportStatus, SelectionValues, check_selection,
 };
 
 #[derive(Clone, Copy, Debug)]
