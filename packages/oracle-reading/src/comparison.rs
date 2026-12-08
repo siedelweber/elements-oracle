@@ -626,6 +626,42 @@ mod tests {
             panic.downcast_ref::<&str>(),
             Some(&"unable to allocate more memory")
         );
+
+        // (´verif:rvalues:resources´) All nine authority questions are false,
+        // so the eighth must merge three runs and grow the run directory.
+        let many_words: [_; 9] =
+            core::array::from_fn(|index| DeclaredWord::from_bytes(bytes(index as u8 + 1)));
+        let word_rows = [ActWords {
+            act: act.id,
+            words: &many_words,
+        }];
+        let many_operands = Operands {
+            words: &word_rows,
+            ..operands
+        };
+        let name = KeySetName::from_bytes(bytes(1));
+        let named = [NamedWords {
+            name,
+            words: &[many_words[8]],
+        }];
+        let many_position = PositionInput::Proposed {
+            rows: &rows,
+            sets: &named,
+            proposed_word: CommitmentWord::from_bytes(bytes(1)),
+        };
+        assert!(matches!(
+            read(&many_operands, &many_position, &()).outcome,
+            Outcome::Compared(checks) if !checks.authority()
+        ));
+        for (reservation, route) in [(36, "run merge"), (37, "run directory")] {
+            crate::storage::fail_after(Some(reservation));
+            let failed = std::panic::catch_unwind(|| read(&many_operands, &many_position, &()));
+            crate::storage::fail_after(None);
+            assert_eq!(
+                failed.expect_err(route).downcast_ref::<&str>(),
+                Some(&"unable to allocate more memory")
+            );
+        }
         // (´verif:rvalues:resources´) A later index reservation fails after earlier phases complete.
         crate::storage::fail_after(Some(10));
         let failed = std::panic::catch_unwind(|| read(&operands, &position, &()));

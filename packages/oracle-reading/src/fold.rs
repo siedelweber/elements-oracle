@@ -575,6 +575,77 @@ mod tests {
         .unwrap();
         assert_eq!(fold.word(), word(3));
 
+        // (´alg:rvalues:fold´) At a zero increment's position its repeat wins.
+        let repeated_zero = [
+            Increment {
+                asset: asset(1),
+                amount: GrossAmount::from_magnitude(&[1]),
+            },
+            Increment {
+                asset: asset(1),
+                amount: GrossAmount::from_magnitude(&[0]),
+            },
+        ];
+        assert_eq!(
+            fold.apply_entry(&EntryValues {
+                word: word(4),
+                new_rows: &[],
+                increments: &repeated_zero,
+                replacements: &[],
+            })
+            .map_err(|fault| fault.kind),
+            Err(FoldFaultKind::Refused(RefusedChange::DuplicateChange))
+        );
+
+        // (´alg:rvalues:fold´) A replacement's own set order precedes its repeat.
+        let unordered_repeat = [
+            Replacement {
+                asset: asset(1),
+                sets: &[set(1)],
+            },
+            Replacement {
+                asset: asset(1),
+                sets: &[set(2), set(1)],
+            },
+        ];
+        assert_eq!(
+            fold.apply_entry(&EntryValues {
+                word: word(4),
+                new_rows: &[],
+                increments: &[],
+                replacements: &unordered_repeat,
+            })
+            .map_err(|fault| fault.kind),
+            Err(FoldFaultKind::Refused(RefusedChange::SetOrder))
+        );
+
+        let early_repeat = [
+            unordered_repeat[0],
+            Replacement {
+                asset: asset(1),
+                sets: &[set(2)],
+            },
+            Replacement {
+                asset: asset(2),
+                sets: &[set(2), set(1)],
+            },
+        ];
+        assert_eq!(
+            fold.apply_entry(&EntryValues {
+                word: word(4),
+                new_rows: &[],
+                increments: &[],
+                replacements: &early_repeat,
+            })
+            .map_err(|fault| fault.kind),
+            Err(FoldFaultKind::Refused(RefusedChange::DuplicateChange))
+        );
+        assert_eq!(fold.word(), word(3));
+        assert_eq!(
+            fold.rows().map(|(asset, _)| asset).collect::<Vec<_>>(),
+            [asset(1), asset(2)]
+        );
+
         // (´verif:rvalues:fold´) Supplied display order is checked, then raw order is lent.
         let display_first = TokenAsset::from_bytes({
             let mut bytes = [0; 32];

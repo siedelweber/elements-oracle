@@ -539,6 +539,13 @@ mod tests {
             overflow.unwrap_err().downcast_ref::<&str>(),
             Some(&"unable to allocate more memory")
         );
+        let overflow = std::panic::catch_unwind(|| {
+            crate::storage::reserve(&mut Vec::<u64>::new(), usize::MAX);
+        });
+        assert_eq!(
+            overflow.unwrap_err().downcast_ref::<&str>(),
+            Some(&"unable to allocate more memory")
+        );
 
         // (´inv:oracleanswers:grounds´) (´inv:composition:exact-amounts´)
         let other_basis = AssumedFixtureBasis::assume(BlockHash::from_bytes([2; 32]), &claims);

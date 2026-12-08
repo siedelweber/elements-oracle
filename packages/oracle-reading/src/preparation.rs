@@ -659,6 +659,42 @@ mod tests {
             read(&base, &invalid_position, &()).outcome,
             Outcome::Refused(RefusedOperand::InvalidSetOrder(name)) if name == s
         ));
+
+        // (´verif:rvalues:preparation´) A conflicting named set is reported
+        // before a later malformed set, regardless of the index's key order.
+        let conflicting_sets = [
+            named[0],
+            NamedWords {
+                name: s,
+                words: &[other_word],
+            },
+        ];
+        let conflict_position = PositionInput::Proposed {
+            rows: &rows,
+            sets: &conflicting_sets,
+            proposed_word: CommitmentWord::from_bytes(bytes(1)),
+        };
+        assert!(matches!(
+            read(&base, &conflict_position, &()).outcome,
+            Outcome::Refused(RefusedOperand::ConflictingSet(name)) if name == s
+        ));
+        let conflict_then_unordered = [
+            conflicting_sets[0],
+            conflicting_sets[1],
+            NamedWords {
+                name: s2,
+                words: &[other_word, d],
+            },
+        ];
+        let conflict_position = PositionInput::Proposed {
+            rows: &rows,
+            sets: &conflict_then_unordered,
+            proposed_word: CommitmentWord::from_bytes(bytes(1)),
+        };
+        assert!(matches!(
+            read(&base, &conflict_position, &()).outcome,
+            Outcome::Refused(RefusedOperand::ConflictingSet(name)) if name == s
+        ));
         assert_eq!(openings[0].asset, a);
         assert_eq!(rows[0].asset(), a);
     }
