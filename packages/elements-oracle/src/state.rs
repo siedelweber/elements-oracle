@@ -110,7 +110,7 @@ const NODE_CHARGE: usize = 8192;
 // also copies at each level: shifting a node and splitting it move at most
 // twice twelve slots, each up to a 64-byte entry and 16 bytes of edge and
 // parent links (´alg:ftotals:account´).
-// (´alg:oborder:charge´) (´bound:ftotals:memory´)
+// (´bound:ftotals:memory´)
 fn ordered_work(len: usize) -> Result<usize, MeterFault> {
     let levels = usize::BITS
         .checked_sub(
