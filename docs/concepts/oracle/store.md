@@ -8,13 +8,13 @@
 
 **Proposal (Versions of accumulated entries)** · `proposal:oraclestore:versions` Store explicit keys and whole accumulated values by scope and movement, inherit the last introduction on the selected ancestor path, and represent logical removal by a newer tombstone (`def:oraclesummary:state`), (`def:oraclestore:forest`).
 
-**Definition (Semantic keys)** · `def:oraclestore:keys` Gross is keyed by burn name, Token by raw asset identifier, Gap by asset and missing handle, Window by canonical set-list identity, KeySet by public name, and Movement by transaction identity. These explicit keys and their accumulated values, including gap neighbours, belong to the canonical semantic records (`proposal:oraclestore:versions`).
+**Definition (Semantic keys)** · `def:oraclestore:keys` Gross is keyed by opaque target, Token by raw asset identifier, Gap by asset and missing handle, Window by canonical set-list identity, KeySet by public name, and Movement by transaction identity. These explicit keys and their accumulated values, including gap neighbours, belong to the canonical semantic records (`proposal:oraclestore:versions`).
 
 **Table (Accumulated values and users)** · `tab:oraclestore:values`
 
 |Kind|Key within scope|Accumulated value|Reader|
 |----|----------------|-----------------|------|
-|Gross|Burn name|Exact nonnegative integer|Producer and amount lookup|
+|Gross|Opaque target|Exact positive integer|Producer and amount lookup|
 |Token|Raw asset identifier|Origin, F certificate, current window, gap endpoints|Producer and token lookup|
 |Gap|Asset and missing handle|Named neighbours and pending window|Producer|
 |Window|Canonical set-list identity|Immutable parts|Producer and publication delivery|
