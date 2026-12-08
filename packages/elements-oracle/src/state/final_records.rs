@@ -1,9 +1,7 @@
 //! Normalize supplied final records before private framing (´def:fnormguide:scope´).
 
-use std::collections::BTreeMap;
-
 use crate::records::{self, FrameError, FrameRefused, FrameUnable, Key, RecordRef};
-use crate::storage::reserve_exact;
+use crate::storage::{reserve, reserve_exact};
 
 /// Applicable predecessor meaning for one final overlay key (´schema:fnormvalues:request´).
 // Keeping the borrowed RecordRef by value preserves this supplied row shape
@@ -153,8 +151,6 @@ fn need(location: FinalRecordLocation, reason: FinalRecordsNeed) -> FinalRecords
     FinalRecordsOutcome::Need { location, reason }
 }
 
-// The B-tree insertion path has no fallible allocation result on this toolchain
-// (´bound:fnormcheck:memory´) (´cav:rvalues:allocation´).
 #[derive(Clone, Eq, PartialEq)]
 struct CanonicalKey {
     kind: u8,
@@ -208,13 +204,46 @@ fn same_value(final_value: RecordRef<'_>, prior: RecordRef<'_>) -> bool {
         _ => false,
     }
 }
-fn selected_insert<'a>(
-    selected: &mut BTreeMap<CanonicalKey, RecordRef<'a>>,
+type Batch<T> = Vec<(CanonicalKey, usize, T)>;
+type Selected<'a> = Vec<(CanonicalKey, RecordRef<'a>)>;
+
+fn finish_batch<T>(
+    batch: &mut Batch<T>,
+    local_failure: Option<(usize, FinalRecordsOutcome)>,
+    location: impl Fn(usize) -> FinalRecordLocation,
+) -> Result<(), FinalRecordsOutcome> {
+    // (´alg:fnormcheck:input´) A local error at a position follows an earlier duplicate.
+    batch.sort_unstable_by(|a, b| a.0.cmp(&b.0).then(a.1.cmp(&b.1)));
+    let duplicate = batch
+        .windows(2)
+        .filter(|pair| pair[0].0 == pair[1].0)
+        .map(|pair| pair[1].1)
+        .min();
+    if let Some(position) = duplicate
+        && local_failure
+            .as_ref()
+            .is_none_or(|(failed, _)| position < *failed)
+    {
+        return Err(refused(
+            location(position),
+            FinalRecordsRefused::DuplicateKey,
+        ));
+    }
+    if let Some((_, failure)) = local_failure {
+        return Err(failure);
+    }
+    Ok(())
+}
+
+fn selected_append<'a>(
+    selected: &mut Selected<'a>,
     record: RecordRef<'a>,
     location: FinalRecordLocation,
 ) -> Result<(), FinalRecordsOutcome> {
     let key = record_key(record, location)?;
-    selected.entry(key).or_insert(record);
+    // (´conv:fnormcheck:account´) Incidence is not known before association closure.
+    reserve(selected, 1);
+    selected.push((key, record));
     Ok(())
 }
 fn stream_step(previous: Option<Key>, current: Key, rank: usize, count: usize) -> bool {
@@ -229,8 +258,8 @@ fn assert_stream_step(valid: bool) {
 fn require_key_set<'a>(
     name: &[u8; 32],
     location: FinalRecordLocation,
-    catalogue: &BTreeMap<CanonicalKey, RecordRef<'a>>,
-    selected: &mut BTreeMap<CanonicalKey, RecordRef<'a>>,
+    catalogue: &Batch<RecordRef<'a>>,
+    selected: &mut Selected<'a>,
 ) -> Result<(), FinalRecordsOutcome> {
     let probe = RecordRef::KeySet {
         name,
@@ -238,16 +267,17 @@ fn require_key_set<'a>(
     };
     let key = record_key(probe, location)?;
     let record = catalogue
-        .get(&key)
-        .copied()
+        .binary_search_by(|probe| probe.0.cmp(&key))
+        .ok()
+        .map(|index| catalogue[index].2)
         .ok_or_else(|| need(location, FinalRecordsNeed::MissingKeySet(*name)))?;
-    selected_insert(selected, record, location)
+    selected_append(selected, record, location)
 }
 fn require_window<'a>(
     identity: &[u8; 32],
     location: FinalRecordLocation,
-    catalogue: &BTreeMap<CanonicalKey, RecordRef<'a>>,
-    selected: &mut BTreeMap<CanonicalKey, RecordRef<'a>>,
+    catalogue: &Batch<RecordRef<'a>>,
+    selected: &mut Selected<'a>,
 ) -> Result<(), FinalRecordsOutcome> {
     let probe = RecordRef::Window {
         identity,
@@ -255,10 +285,11 @@ fn require_window<'a>(
     };
     let key = record_key(probe, location)?;
     let record = catalogue
-        .get(&key)
-        .copied()
+        .binary_search_by(|probe| probe.0.cmp(&key))
+        .ok()
+        .map(|index| catalogue[index].2)
         .ok_or_else(|| need(location, FinalRecordsNeed::MissingWindow(*identity)))?;
-    selected_insert(selected, record, location)?;
+    selected_append(selected, record, location)?;
     if let RecordRef::Window { names, .. } = record {
         for name in names {
             require_key_set(name, location, catalogue, selected)?;
@@ -272,11 +303,10 @@ fn run<'a, B>(
     destination: &mut Vec<u8>,
 ) -> FinalRecordsOutcome {
     let mut inner = || -> Result<records::FrameResult, FinalRecordsOutcome> {
-        let mut changes = BTreeMap::new();
-        let mut catalogue = BTreeMap::new();
-        let mut publications = BTreeMap::new();
-        let mut selected = BTreeMap::new();
+        let mut changes = Vec::new();
+        reserve_exact(&mut changes, request.changes.len());
         // Validate changes, catalogue, then publications (´alg:fnormcheck:input´).
+        let mut failure = None;
         for (index, supplied) in request.changes.iter().enumerate() {
             let location = FinalRecordLocation::Change(index);
             let change = *supplied;
@@ -284,45 +314,77 @@ fn run<'a, B>(
                 change.final_value,
                 RecordRef::Gross { .. } | RecordRef::Token { .. } | RecordRef::Gap { .. }
             ) {
-                return Err(refused(location, FinalRecordsRefused::WrongRole));
+                failure = Some((index, refused(location, FinalRecordsRefused::WrongRole)));
+                break;
             }
-            let key = inspect(change.final_value, location)?;
+            let key = match inspect(change.final_value, location) {
+                Ok(key) => key,
+                Err(error) => {
+                    failure = Some((index, error));
+                    break;
+                }
+            };
             if let PriorRecord::Present(prior) = change.predecessor {
-                let prior_key = inspect(prior, location)?;
+                let prior_key = match inspect(prior, location) {
+                    Ok(key) => key,
+                    Err(error) => {
+                        failure = Some((index, error));
+                        break;
+                    }
+                };
                 if key != prior_key {
-                    return Err(refused(location, FinalRecordsRefused::KeyMismatch));
+                    failure = Some((index, refused(location, FinalRecordsRefused::KeyMismatch)));
+                    break;
                 }
             }
-            if changes.insert(key, (index, change)).is_some() {
-                return Err(refused(location, FinalRecordsRefused::DuplicateKey));
-            }
+            changes.push((key, index, (change, false)));
         }
+        finish_batch(&mut changes, failure, FinalRecordLocation::Change)?;
+
+        let mut catalogue = Vec::new();
+        reserve_exact(&mut catalogue, request.catalogue.len());
+        let mut failure = None;
         for (index, supplied) in request.catalogue.iter().enumerate() {
             let location = FinalRecordLocation::Catalogue(index);
             let record = *supplied;
             if !matches!(record, RecordRef::Window { .. } | RecordRef::KeySet { .. }) {
-                return Err(refused(location, FinalRecordsRefused::WrongRole));
+                failure = Some((index, refused(location, FinalRecordsRefused::WrongRole)));
+                break;
             }
-            let key = inspect(record, location)?;
-            if catalogue.insert(key, record).is_some() {
-                return Err(refused(location, FinalRecordsRefused::DuplicateKey));
+            match inspect(record, location) {
+                Ok(key) => catalogue.push((key, index, record)),
+                Err(error) => {
+                    failure = Some((index, error));
+                    break;
+                }
             }
         }
+        finish_batch(&mut catalogue, failure, FinalRecordLocation::Catalogue)?;
+
+        let mut publications = Vec::new();
+        reserve_exact(&mut publications, request.publications.len());
+        let mut failure = None;
         for (index, supplied) in request.publications.iter().enumerate() {
             let location = FinalRecordLocation::Publication(index);
             let publication = *supplied;
             if !matches!(publication.record, RecordRef::Publication { .. }) {
-                return Err(refused(location, FinalRecordsRefused::WrongRole));
+                failure = Some((index, refused(location, FinalRecordsRefused::WrongRole)));
+                break;
             }
-            let key = inspect(publication.record, location)?;
-            if publications.insert(key, (index, publication)).is_some() {
-                return Err(refused(location, FinalRecordsRefused::DuplicateKey));
+            match inspect(publication.record, location) {
+                Ok(key) => publications.push((key, index, publication)),
+                Err(error) => {
+                    failure = Some((index, error));
+                    break;
+                }
             }
         }
+        finish_batch(&mut publications, failure, FinalRecordLocation::Publication)?;
+
         // Missing precedes omission and association closure (´alg:fnormcheck:delta´).
-        for (index, change) in changes.values().copied() {
-            let location = FinalRecordLocation::Change(index);
-            let changed = match change.predecessor {
+        for (_, index, (change, changed)) in &mut changes {
+            let location = FinalRecordLocation::Change(*index);
+            *changed = match change.predecessor {
                 PriorRecord::Missing => {
                     return Err(need(location, FinalRecordsNeed::MissingPredecessor));
                 }
@@ -331,16 +393,14 @@ fn run<'a, B>(
                 }
                 PriorRecord::Present(prior) => !same_value(change.final_value, prior),
             };
-            if changed {
-                selected_insert(&mut selected, change.final_value, location)?;
-            }
         }
-        for (index, change) in changes.values().copied() {
-            let location = FinalRecordLocation::Change(index);
-            let key = record_key(change.final_value, location)?;
-            if !selected.contains_key(&key) {
+        let mut selected = Vec::new();
+        for (_, index, (change, changed)) in &changes {
+            if !changed {
                 continue;
             }
+            let location = FinalRecordLocation::Change(*index);
+            selected_append(&mut selected, change.final_value, location)?;
             match change.final_value {
                 RecordRef::Token { value, .. } => {
                     require_window(&value.current.window, location, &catalogue, &mut selected)?
@@ -351,9 +411,11 @@ fn run<'a, B>(
                 _ => {}
             }
         }
-        for (index, publication) in publications.values().copied() {
-            let location = FinalRecordLocation::Publication(index);
-            selected_insert(&mut selected, publication.record, location)?;
+        // (´alg:fnormcheck:associations´) Canonical publication keys encode
+        // numeric positions in big-endian order, so this index is position-ordered.
+        for (_, index, publication) in &publications {
+            let location = FinalRecordLocation::Publication(*index);
+            selected_append(&mut selected, publication.record, location)?;
             for identity in publication.required_windows {
                 require_window(identity, location, &catalogue, &mut selected)?;
             }
@@ -361,13 +423,16 @@ fn run<'a, B>(
                 require_key_set(name, location, &catalogue, &mut selected)?;
             }
         }
+        // (´alg:fnormcheck:stream´) Group the complete reference batch once.
+        selected.sort_unstable_by(|a, b| a.0.cmp(&b.0));
+        selected.dedup_by(|a, b| a.0 == b.0);
         let count = selected.len();
         let mut records = Vec::new();
         // Reserve the complete private list before copying it (´bound:fnormcheck:memory´).
         reserve_exact(&mut records, count);
-        records.extend(selected.values().copied());
+        records.extend(selected.iter().map(|(_, record)| *record));
         let mut previous = None;
-        for (rank, key) in selected.keys().enumerate() {
+        for (rank, (key, _)) in selected.iter().enumerate() {
             let current = Key {
                 kind: key.kind,
                 bytes: key.bytes,

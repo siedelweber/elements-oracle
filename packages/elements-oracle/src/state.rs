@@ -1,7 +1,6 @@
 //! Exact gross totals over supplied coverage (´def:ftotals:amount´) (´sig:ftotals:patch´).
 
-use elements_witness_types::{NativeAsset, OutputSubject, TransactionId};
-use std::collections::{BTreeMap, BTreeSet};
+use elements_witness_types::{NativeAsset, OutputSubject};
 
 use crate::predicates::BurnContribution;
 use crate::storage::{copy_slice, reserve_exact};
@@ -113,12 +112,12 @@ pub enum GrossUnable {
 
 /// Private ordered changes (´sig:ftotals:patch´).
 pub struct GrossPatch {
-    entries: BTreeMap<NativeAsset, GrossMagnitude>,
+    entries: Vec<(NativeAsset, GrossMagnitude)>,
 }
 
 impl GrossPatch {
     pub fn entries(&self) -> impl Iterator<Item = (&NativeAsset, &GrossMagnitude)> {
-        self.entries.iter()
+        self.entries.iter().map(|(asset, value)| (asset, value))
     }
 }
 
@@ -165,7 +164,7 @@ fn asset_update_matches(key: NativeAsset, source: NativeAsset, output: NativeAss
 }
 
 fn insert_update(
-    entries: &mut BTreeMap<NativeAsset, GrossMagnitude>,
+    entries: &mut Vec<(NativeAsset, GrossMagnitude)>,
     key: NativeAsset,
     source: NativeAsset,
     output: NativeAsset,
@@ -173,7 +172,7 @@ fn insert_update(
 ) {
     // (´inv:composition:exact-amounts´)
     debug_assert!(asset_update_matches(key, source, output));
-    entries.insert(key, value);
+    entries.push((key, value));
 }
 
 pub fn prepare_gross<'a, B>(request: &GrossRequest<'a, B>) -> GrossReply<'a, B> {
@@ -188,52 +187,99 @@ pub fn prepare_gross<'a, B>(request: &GrossRequest<'a, B>) -> GrossReply<'a, B> 
 }
 
 fn prepare_inner<B>(request: &GrossRequest<'_, B>) -> GrossOutcome {
-    let mut entries = BTreeMap::<NativeAsset, GrossMagnitude>::new();
-    let mut seen = BTreeSet::<(TransactionId, u64)>::new();
-    let mut prior_keys = BTreeSet::<NativeAsset>::new();
-    for (asset, total) in request.priors {
+    // (´alg:ftotals:patch´) Complete each input batch before looking up another phase.
+    let mut priors = Vec::new();
+    reserve_exact(&mut priors, request.priors.len());
+    let mut nonpositive = None;
+    for (position, (asset, total)) in request.priors.iter().enumerate() {
         if let PriorTotal::Present(bytes) = total
             && bytes.iter().all(|byte| *byte == 0)
         {
-            return GrossOutcome::Refused(GrossRefused::NonpositivePrior(*asset));
+            nonpositive = Some((position, *asset));
+            break;
         }
-        if !prior_keys.insert(*asset) {
-            return GrossOutcome::Refused(GrossRefused::DuplicatePrior(*asset));
-        }
+        priors.push((*asset, *total, position));
     }
-    for contribution in request.contributions {
+    priors.sort_unstable_by(|a, b| a.0.as_bytes().cmp(b.0.as_bytes()).then(a.2.cmp(&b.2)));
+    let duplicate = priors
+        .windows(2)
+        .filter(|pair| pair[0].0 == pair[1].0)
+        .map(|pair| (pair[1].2, pair[1].0))
+        .min_by_key(|(position, _)| *position);
+    if let Some((position, asset)) = duplicate
+        && nonpositive.is_none_or(|(bad, _)| position < bad)
+    {
+        return GrossOutcome::Refused(GrossRefused::DuplicatePrior(asset));
+    }
+    if let Some((_, asset)) = nonpositive {
+        return GrossOutcome::Refused(GrossRefused::NonpositivePrior(asset));
+    }
+    priors.dedup_by(|a, b| a.0 == b.0);
+
+    let mut outputs = Vec::new();
+    reserve_exact(&mut outputs, request.contributions.len());
+    for (position, contribution) in request.contributions.iter().enumerate() {
+        let subject = contribution.subject();
+        outputs.push((subject.transaction, subject.index, position));
+    }
+    outputs.sort_unstable_by(|a, b| {
+        a.0.as_bytes()
+            .cmp(b.0.as_bytes())
+            .then(a.1.cmp(&b.1))
+            .then(a.2.cmp(&b.2))
+    });
+    let duplicate_output = outputs
+        .windows(2)
+        .filter(|pair| pair[0].0 == pair[1].0 && pair[0].1 == pair[1].1)
+        .map(|pair| pair[1].2)
+        .min();
+    for (position, contribution) in request.contributions.iter().enumerate() {
         let asset = contribution.raw_asset();
         let subject = contribution.subject();
-        if !seen.insert((subject.transaction, subject.index)) {
+        if duplicate_output == Some(position) {
             return GrossOutcome::Refused(GrossRefused::DuplicateOutput(subject));
         }
-        let Some((_, prior)) = request
-            .priors
-            .iter()
-            .find(|(candidate, _)| *candidate == asset)
+        let Ok(found) = priors.binary_search_by(|probe| probe.0.as_bytes().cmp(asset.as_bytes()))
         else {
             return GrossOutcome::Unable(GrossUnable::MissingPrior(asset));
         };
-        if *prior == PriorTotal::Missing {
+        if priors[found].1 == PriorTotal::Missing {
             return GrossOutcome::Unable(GrossUnable::MissingPrior(asset));
         }
-        let amount = GrossMagnitude::new(contribution.magnitude());
-        if amount.is_zero() {
-            continue;
-        }
-        let sum = match entries.get(&asset) {
-            Some(value) => add(value, &amount),
-            None => {
-                let old = match prior {
-                    PriorTotal::Present(bytes) => GrossMagnitude::new(bytes),
-                    PriorTotal::Absent => GrossMagnitude::new(&[]),
-                    PriorTotal::Missing => unreachable!("checked predecessor"),
-                };
-                add(&old, &amount)
-            }
+    }
+    // (´alg:ftotals:patch´) Source positions preserve the per-asset addition order.
+    let mut grouped = Vec::new();
+    reserve_exact(&mut grouped, request.contributions.len());
+    for (position, contribution) in request.contributions.iter().enumerate() {
+        grouped.push((contribution.raw_asset(), position));
+    }
+    grouped.sort_unstable_by(|a, b| a.0.as_bytes().cmp(b.0.as_bytes()).then(a.1.cmp(&b.1)));
+    let mut entries = Vec::new();
+    reserve_exact(&mut entries, request.contributions.len());
+    let mut offset = 0;
+    while offset < grouped.len() {
+        let asset = grouped[offset].0;
+        let prior = priors
+            .binary_search_by(|probe| probe.0.as_bytes().cmp(asset.as_bytes()))
+            .expect("checked predecessor");
+        let mut total = match priors[prior].1 {
+            PriorTotal::Present(bytes) => GrossMagnitude::new(bytes),
+            PriorTotal::Absent => GrossMagnitude::new(&[]),
+            PriorTotal::Missing => unreachable!("checked predecessor"),
         };
-        // (´alg:ftotals:patch´) Map insertion retains the allocation caveat in (´alg:ftotals:account´).
-        insert_update(&mut entries, asset, contribution.raw_asset(), asset, sum);
+        let mut positive = false;
+        while offset < grouped.len() && grouped[offset].0 == asset {
+            let contribution = &request.contributions[grouped[offset].1];
+            let amount = GrossMagnitude::new(contribution.magnitude());
+            if !amount.is_zero() {
+                total = add(&total, &amount);
+                positive = true;
+            }
+            offset += 1;
+        }
+        if positive {
+            insert_update(&mut entries, asset, asset, asset, total);
+        }
     }
     GrossOutcome::Prepared(GrossPatch { entries })
 }
@@ -245,7 +291,9 @@ mod tests {
         AssumedFixtureBasis, BurnResult, Family, FamilyFields, FamilyObservation, burn,
     };
     use crate::records::{RecordRef, measure, write};
-    use elements_witness_types::{AssetField, BlockHash, OutputFields, Sign, ValueField};
+    use elements_witness_types::{
+        AssetField, BlockHash, OutputFields, Sign, TransactionId, ValueField,
+    };
 
     fn contribution<'a>(
         subject: OutputSubject,
@@ -404,8 +452,8 @@ mod tests {
         );
         assert_eq!(priors[0], (a, PriorTotal::Present(&[7])));
 
-        // (´verif:ftotals:account´) The fourth vector reservation follows one private sum.
-        crate::storage::fail_after(Some(3));
+        // (´verif:ftotals:account´) The second group's magnitude follows one private sum.
+        crate::storage::fail_after(Some(7));
         let failed = std::panic::catch_unwind(|| prepare_gross(&p1));
         crate::storage::fail_after(None);
         assert_eq!(
@@ -414,6 +462,76 @@ mod tests {
         );
         assert_eq!(priors[0], (a, PriorTotal::Present(&[7])));
         assert_eq!(pair[0].subject(), first);
+
+        // (´verif:ftotals:patch´) Source-position precedence survives sorting.
+        let repeated_prior = [(a, PriorTotal::Absent), (a, PriorTotal::Absent)];
+        let later_bad = [
+            repeated_prior[0],
+            repeated_prior[1],
+            (b, PriorTotal::Present(&[0])),
+        ];
+        let prior_request = GrossRequest {
+            basis: &basis,
+            priors: &later_bad,
+            contributions: &empty,
+        };
+        assert!(matches!(
+            prepare_gross(&prior_request).outcome(),
+            GrossOutcome::Refused(GrossRefused::DuplicatePrior(key)) if *key == a
+        ));
+        let same_position = [repeated_prior[0], (a, PriorTotal::Present(&[0]))];
+        let prior_request = GrossRequest {
+            priors: &same_position,
+            ..prior_request
+        };
+        assert!(matches!(
+            prepare_gross(&prior_request).outcome(),
+            GrossOutcome::Refused(GrossRefused::NonpositivePrior(key)) if *key == a
+        ));
+
+        let unknown = NativeAsset::from_bytes([9; 32]);
+        let earlier_missing = contribution(first, unknown, &[1]);
+        let repeated_later = [earlier_missing, c1, c1];
+        let contribution_request = GrossRequest {
+            basis: &basis,
+            priors: &priors,
+            contributions: &repeated_later,
+        };
+        assert!(matches!(
+            prepare_gross(&contribution_request).outcome(),
+            GrossOutcome::Unable(GrossUnable::MissingPrior(key)) if *key == unknown
+        ));
+        let zero_unknown = contribution(second, unknown, &[0]);
+        let zero_contributions = [zero_unknown];
+        let zero_request = GrossRequest {
+            contributions: &zero_contributions,
+            ..contribution_request
+        };
+        assert!(matches!(
+            prepare_gross(&zero_request).outcome(),
+            GrossOutcome::Unable(GrossUnable::MissingPrior(key)) if *key == unknown
+        ));
+        let repeated_missing = [c1, earlier_missing];
+        let contribution_request = GrossRequest {
+            contributions: &repeated_missing,
+            ..contribution_request
+        };
+        assert!(matches!(
+            prepare_gross(&contribution_request).outcome(),
+            GrossOutcome::Refused(GrossRefused::DuplicateOutput(subject)) if *subject == first
+        ));
+
+        let same_amount = contribution(second, a, &[2]);
+        let equal_distinct = [c1, same_amount];
+        let contribution_request = GrossRequest {
+            contributions: &equal_distinct,
+            ..contribution_request
+        };
+        let reply = prepare_gross(&contribution_request);
+        let GrossOutcome::Prepared(patch) = reply.outcome() else {
+            panic!("prepared")
+        };
+        assert_eq!(patch.entries().next().unwrap().1.as_bytes(), &[11]);
         let overflow = std::panic::catch_unwind(|| {
             crate::storage::reserve_exact(&mut Vec::<u64>::new(), usize::MAX);
         });
@@ -427,7 +545,7 @@ mod tests {
         let wrong = GrossReply {
             basis: &other_basis,
             outcome: GrossOutcome::Prepared(GrossPatch {
-                entries: BTreeMap::new(),
+                entries: Vec::new(),
             }),
         };
         assert!(!same_basis(&wrong, &request));
@@ -445,7 +563,7 @@ mod tests {
                         &wrong_request,
                         &other_basis,
                         GrossPatch {
-                            entries: BTreeMap::new(),
+                            entries: Vec::new(),
                         },
                     );
                 })
@@ -453,13 +571,7 @@ mod tests {
             );
             assert!(
                 std::panic::catch_unwind(|| {
-                    insert_update(
-                        &mut BTreeMap::new(),
-                        a,
-                        b,
-                        a,
-                        GrossMagnitude { bytes: vec![1] },
-                    );
+                    insert_update(&mut Vec::new(), a, b, a, GrossMagnitude { bytes: vec![1] });
                 })
                 .is_err()
             );

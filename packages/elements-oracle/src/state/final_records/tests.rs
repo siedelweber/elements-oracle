@@ -227,6 +227,29 @@ fn final_record_delta() {
             reason: FinalRecordsNeed::MissingPredecessor,
         }
     );
+
+    let another_asset = NativeAsset::from_bytes([0; 32]);
+    let two_missing = [
+        FinalRecordChange {
+            predecessor: PriorRecord::Missing,
+            final_value: gross_row,
+        },
+        FinalRecordChange {
+            predecessor: PriorRecord::Missing,
+            final_value: RecordRef::Gross {
+                asset: &another_asset,
+                total: &nine,
+            },
+        },
+    ];
+    let (result, _) = outcome(&request(&fixture, &two_missing, &[], &[]));
+    assert_eq!(
+        result,
+        FinalRecordsOutcome::Need {
+            location: FinalRecordLocation::Change(1),
+            reason: FinalRecordsNeed::MissingPredecessor,
+        }
+    );
 }
 
 /// ´test:unit:final-record-associations´
@@ -291,6 +314,20 @@ fn final_record_associations() {
     assert_eq!(bytes[727], 4);
     assert_eq!(&bytes[736..768], &names[1]);
     assert!(bytes[793..].iter().all(|byte| *byte == 0x5a));
+
+    // (´verif:fnormcheck:failure´) A later selected-list reservation fails
+    // after a successful catalogue probe and leaves the caller's bytes alone.
+    let mut sentinel = vec![0x5a; 4096];
+    crate::storage::fail_after(Some(4));
+    let failed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let _ = write_final_records(&request(&fixture, &changes, &catalogue, &[]), &mut sentinel);
+    }));
+    crate::storage::fail_after(None);
+    assert_eq!(
+        failed.unwrap_err().downcast_ref::<&str>(),
+        Some(&"unable to allocate more memory")
+    );
+    assert!(sentinel.iter().all(|byte| *byte == 0x5a));
 
     let roots = [extra_identity];
     let publications = [FinalPublication {
@@ -506,6 +543,7 @@ fn final_record_failure() {
     let asset = NativeAsset::from_bytes([1; 32]);
     let other = NativeAsset::from_bytes([2; 32]);
     let nine = gross(&[9]);
+    let zero = gross(&[0]);
     let row = RecordRef::Gross {
         asset: &asset,
         total: &nine,
@@ -542,6 +580,45 @@ fn final_record_failure() {
             FinalRecordsRefused::DuplicateKey
         )
     );
+    // (´verif:fnormcheck:failure´) Earlier duplicate beats a later local failure.
+    let duplicate_then_bad = [
+        change,
+        change,
+        FinalRecordChange {
+            predecessor: PriorRecord::Absent,
+            final_value: RecordRef::Gross {
+                asset: &other,
+                total: &zero,
+            },
+        },
+    ];
+    let (result, _) = outcome(&request(&fixture, &duplicate_then_bad, &[], &[]));
+    assert_eq!(
+        result,
+        refused(
+            FinalRecordLocation::Change(1),
+            FinalRecordsRefused::DuplicateKey
+        )
+    );
+    // At one repeated position its own malformed value is refused first.
+    let malformed_repeat = [
+        change,
+        FinalRecordChange {
+            predecessor: PriorRecord::Absent,
+            final_value: RecordRef::Gross {
+                asset: &asset,
+                total: &zero,
+            },
+        },
+    ];
+    let (result, _) = outcome(&request(&fixture, &malformed_repeat, &[], &[]));
+    assert_eq!(
+        result,
+        refused(
+            FinalRecordLocation::Change(1),
+            FinalRecordsRefused::ZeroGross
+        )
+    );
     let name = [4; 32];
     let catalogue_row = RecordRef::KeySet {
         name: &name,
@@ -554,6 +631,35 @@ fn final_record_failure() {
         refused(
             FinalRecordLocation::Catalogue(1),
             FinalRecordsRefused::DuplicateKey
+        )
+    );
+    let catalogue_then_bad = [catalogue_row, catalogue_row, row];
+    let (result, _) = outcome(&request(&fixture, &[], &catalogue_then_bad, &[]));
+    assert_eq!(
+        result,
+        refused(
+            FinalRecordLocation::Catalogue(1),
+            FinalRecordsRefused::DuplicateKey
+        )
+    );
+    let reversed_names = [[2; 32], [1; 32]];
+    let window = RecordRef::Window {
+        identity: &[4; 32],
+        names: &[],
+    };
+    let malformed_window_repeat = [
+        window,
+        RecordRef::Window {
+            identity: &[4; 32],
+            names: &reversed_names,
+        },
+    ];
+    let (result, _) = outcome(&request(&fixture, &[], &malformed_window_repeat, &[]));
+    assert_eq!(
+        result,
+        refused(
+            FinalRecordLocation::Catalogue(1),
+            FinalRecordsRefused::WindowOrder
         )
     );
     let pub_row = FinalPublication {
@@ -576,6 +682,45 @@ fn final_record_failure() {
         refused(
             FinalRecordLocation::Publication(1),
             FinalRecordsRefused::DuplicateKey
+        )
+    );
+    let publication_then_bad = [
+        pub_row,
+        pub_row,
+        FinalPublication {
+            record: row,
+            ..pub_row
+        },
+    ];
+    let (result, _) = outcome(&request(&fixture, &[], &[], &publication_then_bad));
+    assert_eq!(
+        result,
+        refused(
+            FinalRecordLocation::Publication(1),
+            FinalRecordsRefused::DuplicateKey
+        )
+    );
+    let malformed_same_position = [
+        pub_row,
+        FinalPublication {
+            record: RecordRef::Publication {
+                position: 2,
+                value: PublicationValue {
+                    family: PublicationFamily::Origin,
+                    predecessor: Some(&name),
+                    name: &name,
+                    established_length: 1,
+                },
+            },
+            ..pub_row
+        },
+    ];
+    let (result, _) = outcome(&request(&fixture, &[], &[], &malformed_same_position));
+    assert_eq!(
+        result,
+        refused(
+            FinalRecordLocation::Publication(1),
+            FinalRecordsRefused::PublicationPredecessor
         )
     );
     let wrong_names = [[2; 32], [1; 32]];
@@ -617,7 +762,6 @@ fn final_record_failure() {
         )
     );
 
-    let zero = gross(&[0]);
     let zero_row = RecordRef::Gross {
         asset: &asset,
         total: &zero,
@@ -731,7 +875,12 @@ fn final_record_failure() {
     );
 
     let request = request(&fixture, &changes, &[], &[]);
-    for (before, reservation) in [(vec![0x5a; 60], 0), (vec![0x5a; 58], 1)] {
+    for (before, reservation) in [
+        (vec![0x5a; 60], 0),
+        (vec![0x5a; 60], 3),
+        (vec![0x5a; 60], 4),
+        (vec![0x5a; 58], 5),
+    ] {
         let mut unchanged = before.clone();
         crate::storage::fail_after(Some(reservation));
         let failure = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
