@@ -2,7 +2,7 @@
 
 ## Establishing a movement · `sec:oracleanswers:establishment`
 
-**Judgment (Establishing a movement)** · `judg:oracleanswers:establishment` Establishment returns a valid completed movement or the first marker error with its failed requirement set. It can instead return Empty with its basis, NoMovement for an included target off the marker path, or Unable with named needs and usage (`cor:oraclesummary:establish`), (`req:oraclebridge:realization`). These outcomes keep an established negative answer distinct from a missing basis for answering.
+**Judgment (Establishing a movement)** · `judg:oracleanswers:establishment` Establishment returns a valid completed movement or the first marker error with its failed requirement set. It can instead return Empty with its basis, NoMovement for an included target off the marker path, or Unable with named needs (`cor:oraclesummary:establish`), (`req:oraclebridge:realization`). Allocation failure panics without an answer under (`req:composition:limits`). These outcomes keep an established negative answer distinct from a missing basis for answering.
 
 **Recall (Marker requirements)** · `recall:oracleanswers:markers` Apply the complete marker predicate, reporting the first failing movement and its failed set rather than a vector through that movement (`rule:oraclelaw:marker`), (`def:oraclelaw:error`).
 
@@ -18,7 +18,7 @@
 
 ## Two routes to the comparison's values · `sec:oracleanswers:routes`
 
-**Definition (Token coordinates and consumer authors)** · `def:oracleanswers:token-key` A projection key names a token by its raw asset identifier, and its gross amount is the exact cumulative qualifying burn; the consumer's Actor is the author-side identity opened to that asset under its naming rule. The two roles are compared, not treated as one interchangeable name (`cond:oracleread:naming`).
+**Definition (Token coordinates and consumer authors)** · `def:oracleanswers:token-key` A projection key names a token by its raw asset identifier, and its gross amount is the exact cumulative qualifying burn; the actor's identity is defined by its unique author token, while the consumer's Actor document names that actor by opening to its asset under the consumer's naming rule. The document name and raw asset coordinate are compared, not treated as one interchangeable name (`cond:oracleread:naming`).
 
 **Judgment (Answers at a completed movement)** · `judg:oracleanswers:lookup` Lookup names a completed movement and the supplied token coordinates. It returns their values or warranted nonmembership, otherwise inability (`req:oraclestore:lookup`), (`cond:oraclestore:absence`). A block place alone does not select a stored version (`def:oracleanswers:token-key`), (`alg:oraclegraph:place`).
 
