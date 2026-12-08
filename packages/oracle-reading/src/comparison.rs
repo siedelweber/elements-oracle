@@ -43,32 +43,19 @@ impl FourChecks {
         self.verdict
     }
 
-    fn from_slots(slots: [Option<bool>; 4], reported: bool) -> Self {
-        // (´inv:oracleread:four-comparisons´)
-        debug_assert!(complete(slots, reported));
-        let [Some(order), Some(frame), Some(authority), Some(naming)] = slots else {
-            unreachable!("complete result slots")
-        };
+    fn from_results(order: bool, frame: bool, authority: bool, naming: bool) -> Self {
+        // (´conv:rcompare:assertions´) The verdict is derived from completed results.
         Self {
             order,
             frame,
             authority,
             naming,
-            verdict: if reported {
+            verdict: if order && frame && authority && naming {
                 Verdict::Holds
             } else {
                 Verdict::Fails
             },
         }
-    }
-}
-
-const fn complete(slots: [Option<bool>; 4], reported: bool) -> bool {
-    match slots {
-        [Some(order), Some(frame), Some(authority), Some(naming)] => {
-            (order && frame && authority && naming) == reported
-        }
-        _ => false,
     }
 }
 
@@ -171,8 +158,7 @@ fn compare<B>(prepared: &mut Prepared<'_, '_, B>) -> FourChecks {
     let frame = frame(prepared);
     let authority = authority(prepared);
     let naming = naming(prepared);
-    let slots = [Some(order), Some(frame), Some(authority), Some(naming)];
-    FourChecks::from_slots(slots, order && frame && authority && naming)
+    FourChecks::from_results(order, frame, authority, naming)
 }
 
 pub fn read<'a, 'b, B>(
@@ -292,6 +278,7 @@ mod tests {
             sets: &sets,
             proposed_word: CommitmentWord::from_bytes(bytes(1)),
         };
+        // (´verif:rcompare:assertion´) The public call retains each result and its verdict.
         let checks = compared(&operands, &position);
         assert_eq!(
             (
@@ -318,6 +305,7 @@ mod tests {
             ),
             (false, true, true, true)
         );
+        assert_eq!(result.verdict(), Verdict::Fails);
         let zero_root = Operands {
             root: RootName::from_bytes([0; 32]),
             ..operands
@@ -345,6 +333,7 @@ mod tests {
             ),
             (true, false, true, true)
         );
+        assert_eq!(result.verdict(), Verdict::Fails);
 
         let only_d = [ActWords {
             act: new.id,
@@ -364,6 +353,7 @@ mod tests {
             ),
             (true, true, false, true)
         );
+        assert_eq!(result.verdict(), Verdict::Fails);
         let empty_words = [ActWords {
             act: new.id,
             words: &[],
@@ -424,6 +414,7 @@ mod tests {
             ),
             (true, true, true, false)
         );
+        assert_eq!(result.verdict(), Verdict::Fails);
 
         // (´verif:rcompare:predicates´) One author may own several acts; an unused opening is outside naming.
         let repeated_author_acts = [
@@ -565,24 +556,6 @@ mod tests {
             Verdict::Holds
         );
         assert!(matches!(fold.row(a), FoldView::Present(_)));
-    }
-
-    /// The shared predicate rejects an unfilled slot and a false conjunction, and the result
-    /// constructor panics on an unfilled slot. Passing shows that the result check does not
-    /// accept everything; it does not show that any predicate is computed correctly.
-    /// ´test:unit:result-constructor-rejects-missing-and-false-conjunction´
-    #[test]
-    fn result_constructor_rejects_missing_and_false_conjunction() {
-        // (´verif:rcompare:assertion´) (´inv:oracleread:four-comparisons´)
-        assert!(!complete([Some(true), None, Some(true), Some(true)], true));
-        assert!(!complete([Some(true); 4], false));
-        assert!(
-            std::panic::catch_unwind(|| FourChecks::from_slots(
-                [Some(true), None, Some(true), Some(true)],
-                true
-            ))
-            .is_err()
-        );
     }
 
     /// ´test:unit:reading-reservation-panic-returns-no-answer´
