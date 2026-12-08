@@ -8,9 +8,9 @@ use oracle_reading_types::{
 };
 
 use crate::amount;
-use crate::budget::{Exhausted, MembershipBudget, MembershipCeilings, MembershipUsage};
 use crate::membership;
 use crate::preparation::{PreparationFault, Prepared, RefusedOperand, UnableNeed, prepare};
+use crate::storage::reserve_exact;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Verdict {
@@ -88,7 +88,6 @@ pub struct Reading<'a, 'b, B> {
     pub(crate) position: &'b PositionInput<'a>,
     pub(crate) basis: &'b B,
     pub(crate) outcome: Outcome,
-    pub(crate) usage: MembershipUsage,
 }
 
 impl<'a, 'b, B> Reading<'a, 'b, B> {
@@ -104,107 +103,57 @@ impl<'a, 'b, B> Reading<'a, 'b, B> {
     pub const fn outcome(&self) -> Outcome {
         self.outcome
     }
-    pub const fn usage(&self) -> MembershipUsage {
-        self.usage
-    }
 }
 
 fn order(word: CommitmentWord, root: RootName) -> bool {
     root.as_bytes().iter().any(|byte| *byte != 0) && word.as_bytes() == root.as_bytes()
 }
 
-fn frame<B>(
-    prepared: &Prepared<'_, '_, B>,
-    budget: &mut MembershipBudget,
-) -> Result<bool, Exhausted> {
+fn frame<B>(prepared: &Prepared<'_, '_, B>) -> bool {
     let mut holds = true;
     for row in prepared.operands.frame {
-        budget.work(1)?;
-        budget.ordered(prepared.openings.len(), 32, 0)?;
         let asset = prepared.openings[&row.author];
-        budget.ordered(prepared.rows.len(), 32, 0)?;
         match prepared.rows.get(&asset).copied().flatten() {
-            Some(selected) => {
-                if amount::compare(row.amount.amount(), selected.gross.amount(), budget)?
-                    != Ordering::Equal
-                {
-                    holds = false;
-                }
-            }
-            None => holds = false,
+            Some(selected)
+                if amount::compare(row.amount.amount(), selected.gross.amount())
+                    == Ordering::Equal => {}
+            _ => holds = false,
         }
     }
-    Ok(holds)
+    holds
 }
 
-fn authority<B>(
-    prepared: &mut Prepared<'_, '_, B>,
-    budget: &mut MembershipBudget,
-) -> Result<bool, Exhausted> {
+fn authority<B>(prepared: &mut Prepared<'_, '_, B>) -> bool {
     let mut holds = true;
     for index in 0..prepared.new_acts.len() {
         let act = prepared.new_acts[index];
-        budget.work(1)?;
-        budget.ordered(prepared.openings.len(), 32, 0)?;
         let asset = prepared.openings[&act.author];
-        budget.ordered(prepared.rows.len(), 32, 0)?;
         if prepared.rows.get(&asset).copied().flatten().is_none() {
             holds = false;
             continue;
         }
-        budget.ordered(prepared.words.len(), 32, 0)?;
         let word_set = &prepared.words[&act.id];
-        let word_bytes = word_set.len().checked_mul(32).ok_or(Exhausted)?;
-        budget.work(word_bytes)?;
-        budget.reserve_temp(word_bytes)?;
-        let words: Vec<_> = word_set.iter().copied().collect();
-        let result = (|| {
-            for word in words {
-                if membership::contains(asset, word, prepared, budget)? {
-                    return Ok(true);
-                }
-            }
-            Ok(false)
-        })();
-        budget.release_temp(word_bytes);
-        let matched = result?;
-        if !matched {
+        let mut words = Vec::new();
+        reserve_exact(&mut words, word_set.len());
+        words.extend(word_set.iter().copied());
+        if !words
+            .into_iter()
+            .any(|word| membership::contains(asset, word, prepared))
+        {
             holds = false;
         }
     }
-    Ok(holds)
+    holds
 }
 
-fn naming<B>(
-    prepared: &Prepared<'_, '_, B>,
-    budget: &mut MembershipBudget,
-) -> Result<bool, Exhausted> {
-    let reservation = prepared.acts.len().checked_mul(256).ok_or(Exhausted)?;
-    budget.reserve_temp(reservation)?;
-    let result = naming_reserved(prepared, budget);
-    budget.release_temp(reservation);
-    result
-}
-
-fn naming_reserved<B>(
-    prepared: &Prepared<'_, '_, B>,
-    budget: &mut MembershipBudget,
-) -> Result<bool, Exhausted> {
-    let mut authors = BTreeMap::new();
+fn naming<B>(prepared: &Prepared<'_, '_, B>) -> bool {
+    let mut authors = BTreeMap::<TokenAsset, ActorName>::new();
     let mut holds = true;
     for author in prepared.acts.values().copied() {
-        budget.work(1)?;
-        budget.ordered(prepared.openings.len(), 32, 0)?;
         let asset = prepared.openings[&author];
-        budget.ordered(prepared.rows.len(), 32, 0)?;
         if prepared.rows.get(&asset).copied().flatten().is_none() {
             holds = false;
         }
-        budget.ordered(
-            authors.len(),
-            32,
-            core::mem::size_of::<(TokenAsset, ActorName)>(),
-        )?;
         if authors
             .insert(asset, author)
             .is_some_and(|prior| prior != author)
@@ -212,52 +161,35 @@ fn naming_reserved<B>(
             holds = false;
         }
     }
-    Ok(holds)
+    holds
 }
 
-fn compare<B>(
-    prepared: &mut Prepared<'_, '_, B>,
-    budget: &mut MembershipBudget,
-) -> Result<FourChecks, Exhausted> {
-    budget.work(64)?;
+fn compare<B>(prepared: &mut Prepared<'_, '_, B>) -> FourChecks {
     let order = order(prepared.word, prepared.operands.root);
-    let frame = frame(prepared, budget)?;
-    let authority = authority(prepared, budget)?;
-    let naming = naming(prepared, budget)?;
+    let frame = frame(prepared);
+    let authority = authority(prepared);
+    let naming = naming(prepared);
     let slots = [Some(order), Some(frame), Some(authority), Some(naming)];
-    Ok(FourChecks::from_slots(
-        slots,
-        order && frame && authority && naming,
-    ))
+    FourChecks::from_slots(slots, order && frame && authority && naming)
 }
 
 pub fn read<'a, 'b, B>(
     operands: &'b Operands<'a>,
     position: &'b PositionInput<'a>,
     basis: &'b B,
-    limits: MembershipCeilings,
 ) -> Reading<'a, 'b, B> {
     // (´sig:rcompare:read´) (´inv:oracleanswers:grounds´)
-    let mut budget = MembershipBudget::new(limits);
-    let outcome = match prepare(operands, position, basis, &mut budget) {
+    let outcome = match prepare(operands, position, basis) {
         Err(PreparationFault::NoReading) => Outcome::NoReading,
         Err(PreparationFault::Refused(cause)) => Outcome::Refused(cause),
         Err(PreparationFault::Unable(need)) => Outcome::Unable(need),
-        Ok(mut prepared) => {
-            let result = compare(&mut prepared, &mut budget);
-            prepared.release(&mut budget);
-            match result {
-                Ok(checks) => Outcome::Compared(checks),
-                Err(_) => Outcome::Unable(UnableNeed::Exhausted),
-            }
-        }
+        Ok(mut prepared) => Outcome::Compared(compare(&mut prepared)),
     };
     Reading {
         operands,
         position,
         basis,
         outcome,
-        usage: budget.usage(),
     }
 }
 
@@ -272,7 +204,7 @@ mod tests {
     };
 
     fn compared(operands: &Operands<'_>, position: &PositionInput<'_>) -> FourChecks {
-        match read(operands, position, &(), limits()).outcome {
+        match read(operands, position, &()).outcome {
             Outcome::Compared(checks) => checks,
             other => panic!("expected a complete comparison, got {other:?}"),
         }
@@ -282,15 +214,6 @@ mod tests {
         let mut bytes = [0; 32];
         bytes[31] = last;
         bytes
-    }
-    fn limits() -> MembershipCeilings {
-        MembershipCeilings {
-            input_bytes: 100_000,
-            work_units: 100_000,
-            temporary_bytes: 100_000,
-            resident_bytes: 100_000,
-            output_bytes: 0,
-        }
     }
 
     /// ´test:unit:four-predicates-change-independently´
@@ -531,31 +454,25 @@ mod tests {
             gross: GrossAmount::from_magnitude(&[255; 8]),
             sets: &[s],
         }];
-        let (mut fold, _) = FoldState::from_origin(
-            &OriginValues {
-                word: CommitmentWord::from_bytes([0; 32]),
-                new_rows: &origin_rows,
-            },
-            limits(),
-        )
+        let mut fold = FoldState::from_origin(&OriginValues {
+            word: CommitmentWord::from_bytes([0; 32]),
+            new_rows: &origin_rows,
+        })
         .unwrap();
         let entry_rows = [NewRow {
             asset: b,
             gross: GrossAmount::from_magnitude(&[9]),
             sets: &[],
         }];
-        fold.apply_entry(
-            &EntryValues {
-                word: CommitmentWord::from_bytes(bytes(1)),
-                new_rows: &entry_rows,
-                increments: &[Increment {
-                    asset: a,
-                    amount: GrossAmount::from_magnitude(&[1]),
-                }],
-                replacements: &[],
-            },
-            limits(),
-        )
+        fold.apply_entry(&EntryValues {
+            word: CommitmentWord::from_bytes(bytes(1)),
+            new_rows: &entry_rows,
+            increments: &[Increment {
+                asset: a,
+                amount: GrossAmount::from_magnitude(&[1]),
+            }],
+            replacements: &[],
+        })
         .unwrap();
         let coordinates: Vec<_> = fold
             .rows()
@@ -613,6 +530,49 @@ mod tests {
                 true
             ))
             .is_err()
+        );
+    }
+
+    /// ´test:unit:reading-reservation-panic-returns-no-answer´
+    #[test]
+    fn reading_reservation_panic_returns_no_answer() {
+        // (´verif:rvalues:resources´)
+        let asset = TokenAsset::from_bytes(bytes(1));
+        let author = ActorName::from_bytes(bytes(1));
+        let act = Act {
+            id: ActId::from_bytes(bytes(1)),
+            author,
+        };
+        let openings = [Opening { author, asset }];
+        let words = [ActWords {
+            act: act.id,
+            words: &[],
+        }];
+        let operands = Operands {
+            root: RootName::from_bytes(bytes(1)),
+            frame: &[],
+            q: &[act],
+            a: &[],
+            openings: &openings,
+            words: &words,
+        };
+        let rows = [Coordinate::Present(NewRow {
+            asset,
+            gross: GrossAmount::from_magnitude(&[1]),
+            sets: &[],
+        })];
+        let position = PositionInput::Proposed {
+            rows: &rows,
+            sets: &[],
+            proposed_word: CommitmentWord::from_bytes(bytes(1)),
+        };
+        crate::storage::fail_after(Some(0));
+        let failed = std::panic::catch_unwind(|| read(&operands, &position, &()));
+        crate::storage::fail_after(None);
+        let panic = failed.expect_err("reservation failure must panic");
+        assert_eq!(
+            panic.downcast_ref::<&str>(),
+            Some(&"unable to allocate more memory")
         );
     }
 }
