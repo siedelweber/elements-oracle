@@ -1,5 +1,7 @@
 # Check a supplied selection · `guide:scguide:core`
 
+**Motivation (Distinguish a missing selection from a conflicting one)** · `mot:scguide:answer` Before establishing a context, a caller needs to distinguish missing selection roles, unsupported meaning and contradictory supplied associations. A pending Origin must remain an incomplete intention, while a changed meaning must not rebind an existing scope. The supplied check makes those distinctions without claiming applicability or publishing a configuration (`sig:omutation:selection`), (`rule:omutation:selection`).
+
 **Definition (The conditional selection cut)** · `def:scguide:scope` README.md, values.md and checking.md build check_selection over borrowed intentions and supplied associations. The answer records consistency, pending Origin, a missing or unsupported role, or a contradiction. It establishes no applicability, supported execution, deployment mapping or durable selection (`sig:omutation:selection`), (`rule:omutation:selection`).
 
 **Argument (Keep selection at the border)** · `arg:scguide:home` The guide belongs in docs/guides/oracle/selection/ under (`dec:practice:guide-homes`). A private elements-oracle::border::selection module keeps the supplied check beside the warrant check; border re-exports its public views, reasons, answer and call. It does not belong in construction or the reading because selection precedes their operation-specific requests (`def:omutation:roles`), (`reg:odesign:crates`).
