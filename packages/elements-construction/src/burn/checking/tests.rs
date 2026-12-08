@@ -1,10 +1,10 @@
 use core::cell::Cell;
 use core::ptr;
-use elements_oracle::border::{Dimension, FamilyVersion, LocalCeilings};
+use elements_oracle::border::FamilyVersion;
 use elements_witness_types::NativeAsset;
 
 use super::*;
-use crate::burn::port::{InputCredit, IssuanceCredit, OutputDebit, PortCallCharge};
+use crate::burn::port::{InputCredit, IssuanceCredit, OutputDebit};
 use crate::burn::values::{BurnEffect, ChangeIntentView, InputIntent};
 
 thread_local! {
@@ -45,56 +45,29 @@ impl<const F: u8, const PORT: bool, const EQ: bool> BurnNativeTypes for Adapter<
     type IssuanceSubject = Opaque<F, 11>;
     type Admission = Opaque<F, 12>;
 
-    fn context_equality_bound() -> Option<usize> {
-        EQ.then_some(8)
-    }
     fn same_context(a: &Self::Context, b: &Self::Context) -> bool {
         same(a, b)
-    }
-    fn placement_equality_bound() -> Option<usize> {
-        EQ.then_some(8)
     }
     fn same_placement(a: &Self::Placement, b: &Self::Placement) -> bool {
         same(a, b)
     }
-    fn funding_equality_bound() -> Option<usize> {
-        EQ.then_some(8)
-    }
     fn same_funding(a: &Self::Funding, b: &Self::Funding) -> bool {
         same(a, b)
-    }
-    fn input_equality_bound() -> Option<usize> {
-        EQ.then_some(8)
     }
     fn same_input(a: &Self::Input, b: &Self::Input) -> bool {
         same(a, b)
     }
-    fn input_role_equality_bound() -> Option<usize> {
-        EQ.then_some(8)
-    }
     fn same_input_role(a: &Self::InputRole, b: &Self::InputRole) -> bool {
         same(a, b)
-    }
-    fn destination_equality_bound() -> Option<usize> {
-        EQ.then_some(8)
     }
     fn same_destination(a: &Self::Destination, b: &Self::Destination) -> bool {
         same(a, b)
     }
-    fn candidate_equality_bound() -> Option<usize> {
-        EQ.then_some(8)
-    }
     fn same_candidate(a: &Self::Candidate, b: &Self::Candidate) -> bool {
         same(a, b)
     }
-    fn basis_equality_bound() -> Option<usize> {
-        EQ.then_some(8)
-    }
     fn same_basis(a: &Self::Basis, b: &Self::Basis) -> bool {
         same(a, b)
-    }
-    fn issuance_subject_equality_bound() -> Option<usize> {
-        EQ.then_some(8)
     }
     fn same_issuance_subject(a: &Self::IssuanceSubject, b: &Self::IssuanceSubject) -> bool {
         same(a, b)
@@ -102,16 +75,6 @@ impl<const F: u8, const PORT: bool, const EQ: bool> BurnNativeTypes for Adapter<
 }
 
 impl<const F: u8, const PORT: bool, const EQ: bool> BurnProducerPort for Adapter<F, PORT, EQ> {
-    fn call_charge() -> Option<PortCallCharge> {
-        PORT.then_some(PortCallCharge {
-            input_bytes: 0,
-            work_units: 8,
-            temporary_bytes: 64,
-            resident_bytes: 16,
-            output_bytes: 16,
-        })
-    }
-
     fn report<'r>(
         &'r mut self,
         _: &SuppliedBurnView<'_, Self>,
@@ -134,15 +97,6 @@ fn version() -> FamilyVersion {
         major: 0,
         minor: 0,
         patch: u64::MAX,
-    }
-}
-fn limits() -> LocalCeilings {
-    LocalCeilings {
-        input_bytes: 10_000,
-        work_units: 1_000_000,
-        temporary_bytes: 10_000,
-        resident_bytes: 10_000,
-        output_bytes: 10_000,
     }
 }
 fn leak<T>(value: T) -> &'static mut T {
@@ -288,18 +242,12 @@ fn copy_view<N: BurnNativeTypes>(
 fn run<const F: u8, const P: bool, const E: bool>(
     view: &'static SuppliedBurnView<'static, Adapter<F, P, E>>,
     report: Option<&'static BurnReport<'static, Adapter<F, P, E>>>,
-    ceilings: LocalCeilings,
-) -> (
-    ComponentNeedOrRefused,
-    usize,
-    elements_oracle::border::LocalUsage,
-) {
+) -> (ComponentNeedOrRefused, usize, ()) {
     let mut adapter = Adapter {
         report,
         calls: Cell::new(0),
     };
-    let mut charge = ConstructionCharge::new(ceilings);
-    let answer = check_burn_component(view, &mut adapter, &mut charge);
+    let answer = check_burn_component(view, &mut adapter);
     let result = match answer.outcome() {
         ComponentOutcome::ComponentChecked(checked) => {
             assert!(!checked.is_admitted());
@@ -308,8 +256,7 @@ fn run<const F: u8, const P: bool, const E: bool>(
         ComponentOutcome::ComponentRefused(reason) => ComponentNeedOrRefused::Refused(*reason),
         ComponentOutcome::ComponentNeed(reason) => ComponentNeedOrRefused::Need(*reason),
     };
-    let usage = answer.usage();
-    (result, adapter.calls.get(), usage)
+    (result, adapter.calls.get(), ())
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -357,7 +304,7 @@ fn run_report<const F: u8>(
     fixture: &Fixture<TestAdapter<F>>,
     report: BurnReport<'static, TestAdapter<F>>,
 ) -> ComponentNeedOrRefused {
-    run(fixture.view, Some(leak(report)), limits()).0
+    run(fixture.view, Some(leak(report))).0
 }
 
 /// ´test:unit:roles-and-borrowing´
@@ -378,8 +325,7 @@ fn roles_and_borrowing() {
             report: Some(checked.report),
             calls: Cell::new(0),
         };
-        let mut charge = ConstructionCharge::new(limits());
-        let answer = check_burn_component(checked.view, &mut port, &mut charge);
+        let answer = check_burn_component(checked.view, &mut port);
         assert!(ptr::eq(answer.view(), checked.view));
         match answer.outcome() {
             ComponentOutcome::ComponentChecked(value) => {
@@ -395,126 +341,6 @@ fn roles_and_borrowing() {
     assert!(!PortAdmission::<Opaque<1, 12>>::unadmitted().is_admitted());
 }
 
-/// ´test:unit:accounting-limits´
-#[test]
-fn accounting_limits() {
-    // (´verif:bcharge:limits´)
-    let f = fixture::<1, true, true>();
-    let baseline = run(f.view, Some(f.report), limits());
-    assert_eq!(baseline.0, ComponentNeedOrRefused::Checked);
-    let mut adapter = Adapter {
-        report: Some(f.report),
-        calls: Cell::new(0),
-    };
-    let mut shared = ConstructionCharge::new(limits());
-    shared.reserve_temp(17).unwrap();
-    let prior = shared.usage();
-    let answer = check_burn_component(f.view, &mut adapter, &mut shared);
-    assert!(matches!(
-        answer.outcome(),
-        ComponentOutcome::ComponentChecked(_)
-    ));
-    assert_eq!(adapter.calls.get(), 1);
-    assert_eq!(shared.usage().temporary_bytes, prior.temporary_bytes);
-    assert!(shared.usage().temporary_high_water >= prior.temporary_high_water);
-    shared.release_temp(17).unwrap();
-    assert_eq!(shared.usage().temporary_bytes, 0);
-    for dimension in [
-        Dimension::InputBytes,
-        Dimension::WorkUnits,
-        Dimension::TemporaryBytes,
-        Dimension::ResidentBytes,
-        Dimension::OutputBytes,
-    ] {
-        let mut ceiling = limits();
-        match dimension {
-            Dimension::InputBytes => ceiling.input_bytes = baseline.2.input_bytes - 1,
-            Dimension::WorkUnits => ceiling.work_units = baseline.2.work_units - 1,
-            Dimension::TemporaryBytes => {
-                ceiling.temporary_bytes = baseline.2.temporary_high_water - 1
-            }
-            Dimension::ResidentBytes => ceiling.resident_bytes = 15,
-            Dimension::OutputBytes => ceiling.output_bytes = 15,
-        }
-        let result = run(f.view, Some(f.report), ceiling);
-        assert_eq!(
-            result.0,
-            ComponentNeedOrRefused::Need(ComponentNeed::ExhaustedDimension(dimension))
-        );
-    }
-    let missing_port = fixture::<1, false, true>();
-    let result = run(missing_port.view, Some(missing_port.report), limits());
-    assert_eq!(
-        result.0,
-        ComponentNeedOrRefused::Need(ComponentNeed::UnavailableChargeBound)
-    );
-    assert_eq!(result.1, 0);
-    let prework = result.2.work_units;
-    let mut ceiling = limits();
-    ceiling.work_units = prework + 7;
-    let before_port = run(f.view, Some(f.report), ceiling);
-    assert_eq!(
-        before_port.0,
-        ComponentNeedOrRefused::Need(ComponentNeed::ExhaustedDimension(Dimension::WorkUnits))
-    );
-    assert_eq!(before_port.1, 0);
-    let missing_eq = fixture::<1, true, false>();
-    COMPARISONS.with(|count| count.set(0));
-    let result = run(missing_eq.view, Some(missing_eq.report), limits());
-    assert_eq!(
-        result.0,
-        ComponentNeedOrRefused::Need(ComponentNeed::UnavailableChargeBound)
-    );
-    assert_eq!(result.1, 0);
-    COMPARISONS.with(|count| assert_eq!(count.get(), 0));
-    COMPARISONS.with(|count| count.set(0));
-    let _ = run(f.view, Some(f.report), limits());
-    let full_comparisons = COMPARISONS.with(Cell::get);
-    COMPARISONS.with(|count| count.set(0));
-    let mut low = limits();
-    // The port and two associations fit; the next eight-unit equality does not.
-    low.work_units = prework + 34;
-    let late = run(f.view, Some(f.report), low);
-    assert_eq!(
-        late.0,
-        ComponentNeedOrRefused::Need(ComponentNeed::ExhaustedDimension(Dimension::WorkUnits))
-    );
-    assert_eq!(late.1, 1);
-    assert!(COMPARISONS.with(Cell::get) < full_comparisons);
-    assert_eq!(late.2.temporary_bytes, 0);
-    assert_eq!(late.2.resident_bytes, 0);
-    assert_eq!(late.2.output_bytes, 0);
-    assert!(late.2.temporary_high_water > 0);
-    assert!(late.2.resident_high_water > 0);
-    let mut charge = ConstructionCharge::new(limits());
-    charge.force_work(u64::MAX);
-    assert_eq!(
-        charge.reserve_work(1),
-        Err(crate::accounting::ChargeFault::UnrepresentableCharge(
-            Dimension::WorkUnits
-        ))
-    );
-    assert_eq!(charge.usage().work_units, u64::MAX);
-    let mut adapter = Adapter {
-        report: Some(f.report),
-        calls: Cell::new(0),
-    };
-    let mut shared = ConstructionCharge::new(limits());
-    let first = check_burn_component(f.view, &mut adapter, &mut shared);
-    assert!(matches!(
-        first.outcome(),
-        ComponentOutcome::ComponentChecked(_)
-    ));
-    let first_work = first.usage().work_units;
-    let second = check_burn_component(f.view, &mut adapter, &mut shared);
-    assert!(matches!(
-        second.outcome(),
-        ComponentOutcome::ComponentChecked(_)
-    ));
-    assert!(second.usage().work_units > first_work);
-    assert_eq!(adapter.calls.get(), 2);
-}
-
 /// ´test:unit:intake-before-port´
 #[test]
 fn intake_before_port() {
@@ -522,19 +348,19 @@ fn intake_before_port() {
     let f = fixture::<1, true, true>();
     let mut view = copy_view(f.view);
     view.placement = None;
-    assert_eq!(run(leak(view), Some(f.report), limits()).1, 0);
+    assert_eq!(run(leak(view), Some(f.report)).1, 0);
     let mut view = copy_view(f.view);
     view.surrounding_placement = Some(leak(Opaque::<1, 1>::new(99)));
     assert_eq!(
-        run(leak(view), Some(f.report), limits()).0,
+        run(leak(view), Some(f.report)).0,
         ComponentNeedOrRefused::Refused(ComponentRefused::ConflictingIntent)
     );
     let mut view = copy_view(f.view);
     view.selected_beta = asset(99);
-    assert_eq!(run(leak(view), Some(f.report), limits()).1, 0);
+    assert_eq!(run(leak(view), Some(f.report)).1, 0);
     let mut view = copy_view(f.view);
     view.effects = &[];
-    assert_eq!(run(leak(view), Some(f.report), limits()).1, 0);
+    assert_eq!(run(leak(view), Some(f.report)).1, 0);
     for version in [
         FamilyVersion {
             major: 1,
@@ -553,7 +379,7 @@ fn intake_before_port() {
             amount: mag(&[0, 3]),
             version,
         }]);
-        assert_eq!(run(leak(view), Some(f.report), limits()).1, 0);
+        assert_eq!(run(leak(view), Some(f.report)).1, 0);
     }
     let mut view = copy_view(f.view);
     view.inputs = leak([
@@ -566,9 +392,9 @@ fn intake_before_port() {
             role: f.role,
         },
     ]);
-    assert_eq!(run(leak(view), Some(f.report), limits()).1, 0);
+    assert_eq!(run(leak(view), Some(f.report)).1, 0);
     assert_eq!(
-        run(f.view, Some(f.report), limits()).0,
+        run(f.view, Some(f.report)).0,
         ComponentNeedOrRefused::Checked
     );
     let mut view = copy_view(f.view);
@@ -578,7 +404,7 @@ fn intake_before_port() {
         version: version(),
     }]);
     assert_eq!(
-        run(leak(view), Some(f.report), limits()).0,
+        run(leak(view), Some(f.report)).0,
         ComponentNeedOrRefused::Checked
     );
     let mut view = copy_view(f.view);
@@ -599,7 +425,7 @@ fn intake_before_port() {
         fee_row::<1>(1, mag(&[1])),
     ]);
     assert_eq!(
-        run(leak(view), Some(leak(report)), limits()).0,
+        run(leak(view), Some(leak(report))).0,
         ComponentNeedOrRefused::Checked
     );
 }
@@ -610,11 +436,11 @@ fn report_consistency() {
     // (´verif:bcheck:report´)
     let f = fixture::<1, true, true>();
     assert_eq!(
-        run(f.view, Some(f.report), limits()).0,
+        run(f.view, Some(f.report)).0,
         ComponentNeedOrRefused::Checked
     );
     assert_eq!(
-        run(f.view, None, limits()).0,
+        run(f.view, None).0,
         ComponentNeedOrRefused::Need(ComponentNeed::MissingProduction)
     );
 
@@ -774,7 +600,7 @@ fn report_consistency() {
         fee_row::<1>(1, mag(&[1])),
     ]);
     assert_eq!(
-        run(leak(view), Some(leak(report)), limits()).0,
+        run(leak(view), Some(leak(report))).0,
         ComponentNeedOrRefused::Checked
     );
 }
@@ -785,7 +611,7 @@ fn exact_balance() {
     // (´verif:bcheck:balance´)
     let f = fixture::<1, true, true>();
     assert_eq!(
-        run(f.view, Some(f.report), limits()).0,
+        run(f.view, Some(f.report)).0,
         ComponentNeedOrRefused::Checked
     );
     let original_credits = f.report.input_credits.as_ptr();
@@ -873,16 +699,9 @@ fn exact_balance() {
         version(),
     )]);
     assert_eq!(
-        run(leak(view), Some(leak(report)), limits()).0,
+        run(leak(view), Some(leak(report))).0,
         ComponentNeedOrRefused::Checked
     );
-    let mut ceiling = limits();
-    ceiling.work_units = 300;
-    let result = run(f.view, Some(f.report), ceiling);
-    assert!(matches!(
-        result.0,
-        ComponentNeedOrRefused::Need(ComponentNeed::ExhaustedDimension(Dimension::WorkUnits))
-    ));
     assert_eq!(f.report.input_credits.as_ptr(), original_credits);
     assert_eq!(f.report.output_debits.as_ptr(), original_outputs);
 }
@@ -892,7 +711,7 @@ fn exact_balance() {
 fn assertions_retain_grounds() {
     // (´verif:bcheck:grounds´)
     let f = fixture::<1, true, true>();
-    let answer = run(f.view, Some(f.report), limits());
+    let answer = run(f.view, Some(f.report));
     assert_eq!(answer.0, ComponentNeedOrRefused::Checked);
     let other_view = leak(copy_view(f.view));
     assert!(!ptr::eq(other_view, f.view));
@@ -900,8 +719,7 @@ fn assertions_retain_grounds() {
         report: Some(f.report),
         calls: Cell::new(0),
     };
-    let mut charge = ConstructionCharge::new(limits());
-    let checked = check_burn_component(f.view, &mut port, &mut charge);
+    let checked = check_burn_component(f.view, &mut port);
     assert!(!same_answer_grounds(&checked, other_view, Some(f.report)));
     let row = AmountRow {
         asset: asset(1),
@@ -914,7 +732,7 @@ fn assertions_retain_grounds() {
         assert!(
             std::panic::catch_unwind(|| {
                 let outcome = ComponentOutcome::ComponentRefused(ComponentRefused::EmptyEffects);
-                let _ = make_answer(f.view, other_view, None, charge.usage(), outcome);
+                let _ = make_answer(f.view, other_view, None, outcome);
             })
             .is_err()
         );

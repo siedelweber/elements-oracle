@@ -6,12 +6,11 @@ use super::*;
 use crate::border::warrant::values::{
     ClaimBasis, ClaimStatus, CovenantSubject, EnvelopeCoverage, EvidenceItem, EvidenceKind,
     PremisePolicy, RealizationAccount, RealizationIdentity, RelianceSubject, VerificationReport,
-    VerifiedCoverageRow, VerifierAssociation, VerifierCallCharge,
+    VerifiedCoverageRow, VerifierAssociation,
 };
 
 thread_local! {
     static EQUALITY_CALLS: Cell<usize> = const { Cell::new(0) };
-    static VERIFIER_BOUND_CALLS: Cell<usize> = const { Cell::new(0) };
     static VERIFIER_OPEN_CALLS: Cell<usize> = const { Cell::new(0) };
 }
 
@@ -53,32 +52,17 @@ impl<const F: u8, const SOURCE_BOUND: bool> WarrantNativeTypes for Adapter<F, SO
     type PolicyAdmission = Carried<F, 16>;
     type VerifierAdmission = Carried<F, 17>;
 
-    fn source_equality_work_bound() -> Option<usize> {
-        SOURCE_BOUND.then_some(8)
-    }
     fn same_source(a: &Self::SourceIdentity, b: &Self::SourceIdentity) -> bool {
         same(a, b)
-    }
-    fn native_rules_equality_work_bound() -> Option<usize> {
-        Some(8)
     }
     fn same_native_rules(a: &Self::NativeRulesIdentity, b: &Self::NativeRulesIdentity) -> bool {
         same(a, b)
     }
-    fn recipe_equality_work_bound() -> Option<usize> {
-        Some(8)
-    }
     fn same_recipe(a: &Self::RecipeIdentity, b: &Self::RecipeIdentity) -> bool {
         same(a, b)
     }
-    fn program_equality_work_bound() -> Option<usize> {
-        Some(8)
-    }
     fn same_program(a: &Self::ProgramIdentity, b: &Self::ProgramIdentity) -> bool {
         same(a, b)
-    }
-    fn configuration_equality_work_bound() -> Option<usize> {
-        Some(8)
     }
     fn same_configuration(
         a: &Self::ConfigurationIdentity,
@@ -86,26 +70,14 @@ impl<const F: u8, const SOURCE_BOUND: bool> WarrantNativeTypes for Adapter<F, SO
     ) -> bool {
         same(a, b)
     }
-    fn constants_equality_work_bound() -> Option<usize> {
-        Some(8)
-    }
     fn same_constants(a: &Self::Constants, b: &Self::Constants) -> bool {
         same(a, b)
-    }
-    fn rule_domain_equality_work_bound() -> Option<usize> {
-        Some(8)
     }
     fn same_rule_domain(a: &Self::RuleDomain, b: &Self::RuleDomain) -> bool {
         same(a, b)
     }
-    fn form_equality_work_bound() -> Option<usize> {
-        Some(8)
-    }
     fn same_form(a: &Self::Form, b: &Self::Form) -> bool {
         same(a, b)
-    }
-    fn constructor_bounds_equality_work_bound() -> Option<usize> {
-        Some(8)
     }
     fn same_constructor_bounds(a: &Self::ConstructorBounds, b: &Self::ConstructorBounds) -> bool {
         same(a, b)
@@ -113,11 +85,6 @@ impl<const F: u8, const SOURCE_BOUND: bool> WarrantNativeTypes for Adapter<F, SO
 }
 
 impl<const F: u8, const SOURCE_BOUND: bool> RealizationVerifier for Adapter<F, SOURCE_BOUND> {
-    fn call_charge() -> Option<VerifierCallCharge> {
-        VERIFIER_BOUND_CALLS.with(|count| count.set(count.get() + 1));
-        Some(VerifierCallCharge::default())
-    }
-
     fn open<'a>(
         &'a mut self,
         _: &'a EvidenceItem<'a, Self>,
@@ -134,25 +101,12 @@ fn leak<T>(value: T) -> &'static mut T {
 fn hash(byte: u8) -> BlockHash {
     BlockHash::from_bytes([byte; 32])
 }
-fn limits() -> LocalCeilings {
-    LocalCeilings {
-        input_bytes: 10_000,
-        work_units: 10_000,
-        temporary_bytes: 10_000,
-        resident_bytes: 10_000,
-        output_bytes: 10_000,
-    }
-}
 fn clear_counts() {
     EQUALITY_CALLS.with(|count| count.set(0));
-    VERIFIER_BOUND_CALLS.with(|count| count.set(0));
     VERIFIER_OPEN_CALLS.with(|count| count.set(0));
 }
-fn verifier_calls() -> (usize, usize) {
-    (
-        VERIFIER_BOUND_CALLS.with(Cell::get),
-        VERIFIER_OPEN_CALLS.with(Cell::get),
-    )
+fn verifier_calls() -> usize {
+    VERIFIER_OPEN_CALLS.with(Cell::get)
 }
 
 struct Fixture<const F: u8, const SOURCE_BOUND: bool> {
@@ -363,12 +317,11 @@ fn altered<const F: u8, const B: bool>(
 }
 fn run<const F: u8, const B: bool>(
     request: &'static WarrantRequest<'static, Adapter<F, B>>,
-    ceilings: LocalCeilings,
-) -> (WarrantOutcome, LocalUsage) {
+) -> WarrantOutcome {
     let mut adapter = Adapter::<F, B>;
-    let answer = check_realization_use(request, &mut adapter, ceilings);
+    let answer = check_realization_use(request, &mut adapter);
     assert!(ptr::eq(answer.request(), request));
-    (answer.outcome(), answer.usage())
+    answer.outcome()
 }
 
 /// ´test:unit:warrant-roles-and-borrowing´
@@ -379,7 +332,7 @@ fn warrant_roles_and_borrowing() {
         let fixture = fixture::<F, true>();
         clear_counts();
         let mut adapter = Adapter::<F, true>;
-        let answer = check_realization_use(fixture.request, &mut adapter, limits());
+        let answer = check_realization_use(fixture.request, &mut adapter);
         assert_eq!(
             answer.outcome(),
             WarrantOutcome::Need(WarrantNeed::PolicyAdmission)
@@ -391,7 +344,7 @@ fn warrant_roles_and_borrowing() {
         assert!(!answer.request().policy.is_admitted());
         assert!(!answer.request().verifier_association.is_admitted());
         assert!(EQUALITY_CALLS.with(Cell::get) > 0);
-        assert_eq!(verifier_calls(), (0, 0));
+        assert_eq!(verifier_calls(), 0);
 
         let mut account = copy_account(fixture.account);
         account.identity.source = leak(Opaque::<F, 0>::new(1));
@@ -410,7 +363,7 @@ fn warrant_roles_and_borrowing() {
         ));
         let distinct = altered(&fixture, account, copy_reliance(fixture.reliance));
         assert_eq!(
-            run(distinct, limits()).0,
+            run(distinct),
             WarrantOutcome::Need(WarrantNeed::PolicyAdmission)
         );
     }
@@ -425,10 +378,10 @@ fn warrant_reasons_through_public_entry() {
     let f = fixture::<1, true>();
     clear_counts();
     assert_eq!(
-        run(f.request, limits()).0,
+        run(f.request),
         WarrantOutcome::Need(WarrantNeed::PolicyAdmission)
     );
-    assert_eq!(verifier_calls(), (0, 0));
+    assert_eq!(verifier_calls(), 0);
 
     let original = &f.account.claims[0];
     let mut account = copy_account(f.account);
@@ -448,7 +401,7 @@ fn warrant_reasons_through_public_entry() {
     ]);
     let request = altered(&f, account, copy_reliance(f.reliance));
     assert_eq!(
-        run(request, limits()).0,
+        run(request),
         WarrantOutcome::Refused(WarrantRefused::DuplicateClaim(Premise::Qualification))
     );
 
@@ -456,7 +409,7 @@ fn warrant_reasons_through_public_entry() {
     reliance.required_premises = leak([Premise::Spending]);
     let request = altered(&f, copy_account(f.account), reliance);
     assert_eq!(
-        run(request, limits()).0,
+        run(request),
         WarrantOutcome::Need(WarrantNeed::MissingClaim(Premise::Spending))
     );
 
@@ -471,7 +424,7 @@ fn warrant_reasons_through_public_entry() {
     };
     let request = altered(&f, copy_account(f.account), reliance);
     assert_eq!(
-        run(request, limits()).0,
+        run(request),
         WarrantOutcome::Need(WarrantNeed::MissingCoverage(0))
     );
 
@@ -500,7 +453,7 @@ fn warrant_reasons_through_public_entry() {
         }
         let request = altered(&f, copy_account(f.account), reliance);
         assert_eq!(
-            run(request, limits()).0,
+            run(request),
             WarrantOutcome::Refused(WarrantRefused::ContradictorySubject(field))
         );
     }
@@ -509,7 +462,7 @@ fn warrant_reasons_through_public_entry() {
     reliance.subject.applicability = Applicability::ConfiguredRule { domain: f.domain };
     let request = altered(&f, copy_account(f.account), reliance);
     assert_eq!(
-        run(request, limits()).0,
+        run(request),
         WarrantOutcome::Refused(WarrantRefused::ContradictorySubject(
             SubjectField::Applicability
         ))
@@ -522,20 +475,11 @@ fn warrant_reasons_through_public_entry() {
     };
     let request = altered(&f, account, reliance);
     assert_eq!(
-        run(request, limits()).0,
+        run(request),
         WarrantOutcome::Refused(WarrantRefused::ContradictorySubject(
             SubjectField::Applicability
         ))
     );
-
-    let no_source_bound = fixture::<1, false>();
-    clear_counts();
-    assert_eq!(
-        run(no_source_bound.request, limits()).0,
-        WarrantOutcome::Need(WarrantNeed::EqualityBound(EqualityRole::Source))
-    );
-    assert_eq!(EQUALITY_CALLS.with(Cell::get), 0);
-    assert_eq!(verifier_calls(), (0, 0));
 
     for status in [ClaimStatus::Assumed, ClaimStatus::Supported] {
         for supplied_opening in [false, true] {
@@ -560,96 +504,12 @@ fn warrant_reasons_through_public_entry() {
             let request = altered(&f, account, copy_reliance(f.reliance));
             clear_counts();
             assert_eq!(
-                run(request, limits()).0,
+                run(request),
                 WarrantOutcome::Need(WarrantNeed::PolicyAdmission)
             );
-            assert_eq!(verifier_calls(), (0, 0));
+            assert_eq!(verifier_calls(), 0);
         }
     }
-}
-
-/// ´test:unit:warrant-budget-stops-unpaid-work´
-#[test]
-fn warrant_budget_stops_unpaid_work() {
-    // (´verif:lwcheck:budget´)
-    let f = fixture::<1, true>();
-    for dimension in [
-        Dimension::InputBytes,
-        Dimension::WorkUnits,
-        Dimension::TemporaryBytes,
-    ] {
-        let mut ceiling = limits();
-        match dimension {
-            Dimension::InputBytes => ceiling.input_bytes = 0,
-            Dimension::WorkUnits => ceiling.work_units = 0,
-            Dimension::TemporaryBytes => ceiling.temporary_bytes = 0,
-            _ => unreachable!(),
-        }
-        clear_counts();
-        assert_eq!(
-            run(f.request, ceiling).0,
-            WarrantOutcome::AllowanceSpent {
-                dimension,
-                reason: ChargeReason::Exhausted
-            }
-        );
-        assert_eq!(EQUALITY_CALLS.with(Cell::get), 0);
-        assert_eq!(verifier_calls(), (0, 0));
-    }
-    let mut ceiling = limits();
-    ceiling.work_units = 9;
-    clear_counts();
-    assert_eq!(
-        run(f.request, ceiling).0,
-        WarrantOutcome::AllowanceSpent {
-            dimension: Dimension::WorkUnits,
-            reason: ChargeReason::Exhausted
-        }
-    );
-    assert_eq!(EQUALITY_CALLS.with(Cell::get), 0);
-    assert_eq!(verifier_calls(), (0, 0));
-
-    let mut budget = LocalBudget::new(limits());
-    budget.input(2).unwrap();
-    budget.reserve_work(3).unwrap();
-    budget.reserve_temp(17).unwrap();
-    budget.reserve_resident(5).unwrap();
-    budget.reserve_output(4).unwrap();
-    let mut adapter = Adapter::<1, true>;
-    let first = check_realization_use_with_budget(f.request, &mut adapter, &mut budget);
-    assert_eq!(
-        first.outcome(),
-        WarrantOutcome::Need(WarrantNeed::PolicyAdmission)
-    );
-    let first_usage = first.usage();
-    let second = check_realization_use_with_budget(f.request, &mut adapter, &mut budget);
-    assert_eq!(
-        second.outcome(),
-        WarrantOutcome::Need(WarrantNeed::PolicyAdmission)
-    );
-    let final_usage = second.usage();
-    assert!(final_usage.input_bytes > first_usage.input_bytes);
-    assert!(final_usage.work_units > first_usage.work_units);
-    assert_eq!(final_usage.temporary_bytes, 17);
-    assert!(final_usage.temporary_high_water > 17);
-    assert_eq!(final_usage.resident_bytes, 5);
-    assert_eq!(final_usage.output_bytes, 4);
-    assert_eq!(verifier_calls(), (0, 0));
-
-    let mut overflow = LocalBudget::new(LocalCeilings {
-        work_units: u64::MAX,
-        ..limits()
-    });
-    overflow.usage.work_units = u64::MAX;
-    let answer = check_realization_use_with_budget(f.request, &mut adapter, &mut overflow);
-    assert_eq!(
-        answer.outcome(),
-        WarrantOutcome::AllowanceSpent {
-            dimension: Dimension::WorkUnits,
-            reason: ChargeReason::Unrepresentable
-        }
-    );
-    assert_eq!(answer.usage().temporary_bytes, 0);
 }
 
 /// ´test:unit:warrant-answer-retains-grounds´
@@ -658,7 +518,7 @@ fn warrant_answer_retains_grounds() {
     // (´verif:lwcheck:grounds´)
     let f = fixture::<1, true>();
     let mut adapter = Adapter::<1, true>;
-    let answer = check_realization_use(f.request, &mut adapter, limits());
+    let answer = check_realization_use(f.request, &mut adapter);
     assert!(same_answer_grounds(&answer, f.request));
     let other = altered(&f, copy_account(f.account), copy_reliance(f.reliance));
     assert!(!same_answer_grounds(&answer, other));
@@ -669,7 +529,6 @@ fn warrant_answer_retains_grounds() {
                 let _ = make_answer(
                     f.request,
                     other,
-                    LocalUsage::default(),
                     WarrantOutcome::Need(WarrantNeed::PolicyAdmission),
                 );
             })

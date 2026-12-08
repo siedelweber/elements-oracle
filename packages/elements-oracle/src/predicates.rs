@@ -1,6 +1,5 @@
 //! Supplied-field local qualification (´def:wguide:scope´) (´rule:wpred:promotion´).
 
-use core::mem::size_of;
 use core::ptr;
 
 #[cfg(test)]
@@ -9,8 +8,6 @@ use elements_witness_types::{
     AssetField, InputKind, IssuanceFields, NativeAsset, OutputFields, OutputSubject, Sign,
     TransactionId, ValueField,
 };
-
-use crate::border::{Dimension, LocalBudget, LocalCeilings, LocalUsage, MeterFault};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Family {
@@ -81,17 +78,7 @@ pub enum MissingOperand {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Unable {
     MissingOperand(MissingOperand),
-    ExhaustedDimension(Dimension),
-    UnrepresentableCharge(Dimension),
-}
-
-impl From<MeterFault> for Unable {
-    fn from(value: MeterFault) -> Self {
-        match value {
-            MeterFault::Exhausted(dimension) => Self::ExhaustedDimension(dimension),
-            MeterFault::Unrepresentable(dimension) => Self::UnrepresentableCharge(dimension),
-        }
-    }
+    UnrepresentableCount,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -110,11 +97,9 @@ impl<'a> BurnContribution<'a> {
     pub const fn subject(&self) -> OutputSubject {
         self.subject
     }
-
     pub const fn raw_asset(&self) -> NativeAsset {
         self.raw_asset
     }
-
     pub const fn magnitude(&self) -> &'a [u8] {
         self.magnitude
     }
@@ -159,28 +144,20 @@ pub struct LocalAnswer<'r, 'a, B> {
     transaction: &'r TransactionId,
     output_subject: Option<&'r OutputSubject>,
     outcome: LocalOutcome<'a>,
-    usage: LocalUsage,
 }
 
 impl<'r, 'a, B> LocalAnswer<'r, 'a, B> {
     pub const fn basis(&self) -> &'a B {
         self.basis
     }
-
     pub const fn transaction(&self) -> &'r TransactionId {
         self.transaction
     }
-
     pub const fn output_subject(&self) -> Option<&'r OutputSubject> {
         self.output_subject
     }
-
     pub const fn outcome(&self) -> LocalOutcome<'a> {
         self.outcome
-    }
-
-    pub const fn usage(&self) -> LocalUsage {
-        self.usage
     }
 }
 
@@ -200,185 +177,56 @@ fn make_answer<'r, 'a, B>(
     transaction: &'r TransactionId,
     output_subject: Option<&'r OutputSubject>,
     outcome: LocalOutcome<'a>,
-    usage: LocalUsage,
 ) -> LocalAnswer<'r, 'a, B> {
     let answer = LocalAnswer {
         basis,
         transaction,
         output_subject,
         outcome,
-        usage,
     };
     // (´inv:oracleanswers:grounds´)
     debug_assert!(same_subject(&answer, request));
     answer
 }
 
-fn checked_add(total: usize, amount: usize) -> Result<usize, Unable> {
-    total
-        .checked_add(amount)
-        .ok_or(Unable::UnrepresentableCharge(Dimension::InputBytes))
-}
-
-fn value_bytes(value: ValueField<'_>) -> Result<usize, Unable> {
-    match value {
-        ValueField::Explicit { magnitude, .. } => checked_add(2, magnitude.len()),
-        ValueField::Confidential | ValueField::Null => Ok(1),
-    }
-}
-
-fn supplied_bytes<B>(request: &LocalRequest<'_, B>) -> Result<usize, Unable> {
-    let mut total = 32usize;
-    total = checked_add(total, 1)?; // Query discriminant (´conv:winputs:usage´).
-    if request.output_subject.is_some() {
-        total = checked_add(total, 40)?;
-    }
-    if let Some(fields) = request.output_fields {
-        total = checked_add(total, fields.script.len())?;
-        total = checked_add(
-            total,
-            if matches!(fields.asset, AssetField::Explicit(_)) {
-                33
-            } else {
-                1
-            },
-        )?;
-        total = checked_add(total, value_bytes(fields.value)?)?;
-    }
-    if let Some(issuance) = request.issuance_fields {
-        total = checked_add(total, 35)?; // Kind, two flags, and nonce.
-        total = checked_add(total, value_bytes(issuance.amount)?)?;
-        total = checked_add(total, value_bytes(issuance.reissuance_token)?)?;
-    }
-    if let Some(observation) = request.family_observation {
-        total = checked_add(
-            total,
-            match observation {
-                FamilyObservation::NotFamily => 1,
-                FamilyObservation::FamilyFields(_) => 58,
-            },
-        )?;
-    }
-    match request.query {
-        Query::VisibleUnit { .. } | Query::Burn { .. } => total = checked_add(total, 32)?,
-        Query::MarkerCandidates {
-            scripts: Some(scripts),
-        } => {
-            for script in scripts {
-                total = checked_add(total, script.len())?;
-            }
-        }
-        _ => {}
-    }
-    Ok(total)
-}
-
-// Copies of these concrete value layouts, the budget, a reversed asset, and
-// fixed scan locals fit below this sum plus its 256-byte call-frame margin
-// (´alg:winputs:charge´). B is held by reference and is never copied.
-fn stack_bound<B>() -> Result<usize, MeterFault> {
-    let sizes = [
-        size_of::<LocalRequest<'_, B>>(),
-        size_of::<LocalAnswer<'_, '_, B>>(),
-        size_of::<LocalBudget>(),
-        size_of::<OutputFields<'_>>(),
-        size_of::<IssuanceFields<'_>>(),
-        size_of::<FamilyObservation>(),
-        size_of::<BurnContribution<'_>>(),
-        size_of::<CandidateCount>(),
-        size_of::<[u8; 32]>(),
-        256,
-    ];
-    sizes.into_iter().try_fold(0usize, |n, size| {
-        n.checked_add(size)
-            .ok_or(MeterFault::Unrepresentable(Dimension::TemporaryBytes))
-    })
-}
-
-pub fn qualify<'r, 'a, B>(
-    request: &'r LocalRequest<'a, B>,
-    ceilings: LocalCeilings,
-) -> LocalAnswer<'r, 'a, B> {
-    qualify_with_budget(request, LocalBudget::new(ceilings))
-}
-
-pub(crate) fn qualify_with_budget<'r, 'a, B>(
-    request: &'r LocalRequest<'a, B>,
-    mut budget: LocalBudget,
-) -> LocalAnswer<'r, 'a, B> {
-    let outcome = qualify_inner(request, &mut budget);
+pub fn qualify<'r, 'a, B>(request: &'r LocalRequest<'a, B>) -> LocalAnswer<'r, 'a, B> {
+    // (´sig:winputs:answer´)
+    let outcome = match calculate(request) {
+        Ok(value) => LocalOutcome::Known(value),
+        Err(outcome) => outcome,
+    };
     make_answer(
         request,
         request.basis,
         &request.transaction,
         request.output_subject.as_ref(),
         outcome,
-        budget.usage(),
     )
-}
-
-fn qualify_inner<'a, B>(
-    request: &LocalRequest<'a, B>,
-    budget: &mut LocalBudget,
-) -> LocalOutcome<'a> {
-    let mut run = || -> Result<LocalValue<'a>, LocalOutcome<'a>> {
-        if let Query::MarkerCandidates {
-            scripts: Some(scripts),
-        } = request.query
-        {
-            budget
-                .reserve_work(scripts.len())
-                .map_err(|fault| LocalOutcome::Unable(fault.into()))?;
-        }
-        let input = supplied_bytes(request).map_err(LocalOutcome::Unable)?;
-        budget
-            .input(input)
-            .map_err(|fault| LocalOutcome::Unable(fault.into()))?;
-        let bound = stack_bound::<B>().map_err(|fault| LocalOutcome::Unable(fault.into()))?;
-        budget
-            .reserve_temp(bound)
-            .map_err(|fault| LocalOutcome::Unable(fault.into()))?;
-        let result = calculate(request, budget);
-        budget.release_temp(bound);
-        result
-    };
-    match run() {
-        Ok(value) => LocalOutcome::Known(value),
-        Err(outcome) => outcome,
-    }
 }
 
 fn require<T: Copy>(slot: Option<T>, missing: MissingOperand) -> Result<T, LocalOutcome<'static>> {
     slot.ok_or(LocalOutcome::Unable(Unable::MissingOperand(missing)))
 }
 
-fn calculate<'a, B>(
-    request: &LocalRequest<'a, B>,
-    budget: &mut LocalBudget,
-) -> Result<LocalValue<'a>, LocalOutcome<'a>> {
-    budget
-        .reserve_work(1)
-        .map_err(|fault| LocalOutcome::Unable(fault.into()))?;
+fn calculate<'a, B>(request: &LocalRequest<'a, B>) -> Result<LocalValue<'a>, LocalOutcome<'a>> {
+    // (´alg:winputs:charge´) Each required operand is read at its semantic point of use.
     if let Some(subject) = request.output_subject
         && !compare_role(
             subject.transaction.as_bytes(),
             request.transaction.as_bytes(),
-            budget,
         )
-        .map_err(|fault| LocalOutcome::Unable(fault.into()))?
     {
         return Err(LocalOutcome::Refused(Refused::ConflictingSubject));
     }
-    let meter = |fault: MeterFault| LocalOutcome::Unable(fault.into());
     let value = match request.query {
         Query::VisibleUnit { asset } => {
             let _ = require(request.output_subject, MissingOperand::OutputSubject)?;
             let fields = require(request.output_fields, MissingOperand::OutputFields)?;
-            LocalValue::Bool(visible_unit(fields, asset, budget).map_err(meter)?)
+            LocalValue::Bool(visible_unit(fields, asset))
         }
         Query::IssuanceEligibility => {
             let issuance = require(request.issuance_fields, MissingOperand::IssuanceFields)?;
-            LocalValue::Bool(issuance_eligible(issuance, budget).map_err(meter)?)
+            LocalValue::Bool(issuance_eligible(issuance))
         }
         Query::Burn { asset } => {
             let subject = require(request.output_subject, MissingOperand::OutputSubject)?;
@@ -387,157 +235,84 @@ fn calculate<'a, B>(
                 request.family_observation,
                 MissingOperand::FamilyObservation,
             )?;
-            LocalValue::Burn(burn(subject, fields, family, asset, budget).map_err(meter)?)
+            LocalValue::Burn(burn(subject, fields, family, asset))
         }
         Query::Declaration => {
             let family = require(
                 request.family_observation,
                 MissingOperand::FamilyObservation,
             )?;
-            LocalValue::Declaration(declaration(family, budget).map_err(meter)?)
+            LocalValue::Declaration(declaration(family))
         }
         Query::FamilyVersion => {
             let family = require(
                 request.family_observation,
                 MissingOperand::FamilyObservation,
             )?;
-            LocalValue::Bool(accepted_version(family, budget).map_err(meter)?)
+            LocalValue::Bool(accepted_version(family))
         }
         Query::MarkerCandidates { scripts } => {
             let scripts = require(scripts, MissingOperand::OutputScripts)?;
-            LocalValue::Candidates(candidates(scripts, budget).map_err(meter)?)
+            LocalValue::Candidates(candidates(scripts).map_err(LocalOutcome::Unable)?)
         }
     };
     Ok(value)
 }
 
-fn significant<'a>(magnitude: &'a [u8], budget: &mut LocalBudget) -> Result<&'a [u8], MeterFault> {
-    let reserved = magnitude.len();
-    budget.reserve_work(reserved)?;
-    let mut start = 0;
-    while start < magnitude.len() && magnitude[start] == 0 {
-        start += 1;
-    }
-    let inspected = start + usize::from(start < magnitude.len());
-    budget.reconcile_work(reserved, inspected);
-    Ok(&magnitude[start..])
+fn significant(magnitude: &[u8]) -> &[u8] {
+    let first = magnitude
+        .iter()
+        .position(|byte| *byte != 0)
+        .unwrap_or(magnitude.len());
+    &magnitude[first..]
 }
 
-fn is_one(value: ValueField<'_>, budget: &mut LocalBudget) -> Result<bool, MeterFault> {
-    budget.reserve_work(1)?;
+fn is_one(value: ValueField<'_>) -> bool {
     let ValueField::Explicit { sign, magnitude } = value else {
-        return Ok(false);
+        return false;
     };
-    let significant = significant(magnitude, budget)?;
-    if significant.len() != 1 || sign != Sign::Positive {
-        return Ok(false);
-    }
-    budget.reserve_work(1)?;
-    Ok(significant[0] == 1)
+    significant(magnitude) == [1] && sign == Sign::Positive
 }
 
-fn nonnegative_magnitude<'a>(
-    value: ValueField<'a>,
-    budget: &mut LocalBudget,
-) -> Result<Option<&'a [u8]>, MeterFault> {
-    budget.reserve_work(1)?;
+fn nonnegative_magnitude(value: ValueField<'_>) -> Option<&[u8]> {
     let ValueField::Explicit { sign, magnitude } = value else {
-        return Ok(None);
+        return None;
     };
-    let significant = significant(magnitude, budget)?;
-    Ok((sign == Sign::Positive || significant.is_empty()).then_some(magnitude))
+    (sign == Sign::Positive || significant(magnitude).is_empty()).then_some(magnitude)
 }
 
-pub(crate) fn compare_role(
-    actual: &[u8; 32],
-    expected: &[u8; 32],
-    budget: &mut LocalBudget,
-) -> Result<bool, MeterFault> {
-    budget.reserve_work(33)?;
-    let mut inspected = 0;
-    let mut same = true;
-    for (a, b) in actual.iter().zip(expected) {
-        inspected += 1;
-        if a != b {
-            same = false;
-            break;
-        }
-    }
-    budget.reconcile_work(33, inspected + 1);
-    Ok(same)
+pub(crate) fn compare_role(actual: &[u8; 32], expected: &[u8; 32]) -> bool {
+    actual == expected
 }
 
-fn equal_asset(
-    actual: NativeAsset,
-    expected: NativeAsset,
-    budget: &mut LocalBudget,
-) -> Result<bool, MeterFault> {
-    compare_role(actual.as_bytes(), expected.as_bytes(), budget)
+fn equal_asset(actual: NativeAsset, expected: NativeAsset) -> bool {
+    compare_role(actual.as_bytes(), expected.as_bytes())
 }
 
-pub(crate) fn visible_unit(
-    fields: OutputFields<'_>,
-    asset: NativeAsset,
-    budget: &mut LocalBudget,
-) -> Result<bool, MeterFault> {
-    budget.reserve_work(1)?;
+pub(crate) fn visible_unit(fields: OutputFields<'_>, asset: NativeAsset) -> bool {
     let AssetField::Explicit(actual) = fields.asset else {
-        return Ok(false);
+        return false;
     };
-    Ok(equal_asset(actual, asset, budget)? && is_one(fields.value, budget)?)
+    equal_asset(actual, asset) && is_one(fields.value)
 }
 
-pub(crate) fn issuance_eligible(
-    fields: IssuanceFields<'_>,
-    budget: &mut LocalBudget,
-) -> Result<bool, MeterFault> {
-    budget.reserve_work(3)?;
-    let ordinary = fields.input_kind == InputKind::Ordinary;
-    let on_branch = fields.producer_on_branch;
-    let present = fields.issuance_present;
-    if !ordinary || !on_branch || !present {
-        return Ok(false);
+pub(crate) fn issuance_eligible(fields: IssuanceFields<'_>) -> bool {
+    if fields.input_kind != InputKind::Ordinary
+        || !fields.producer_on_branch
+        || !fields.issuance_present
+    {
+        return false;
     }
-    budget.reserve_work(32)?;
-    let mut inspected = 0;
-    let mut zero_nonce = true;
-    for byte in fields.blinding_nonce {
-        inspected += 1;
-        if byte != 0 {
-            zero_nonce = false;
-            break;
-        }
-    }
-    budget.reconcile_work(32, inspected);
-    if !zero_nonce || !is_one(fields.amount, budget)? {
-        return Ok(false);
-    }
-    budget.reserve_work(1)?;
-    Ok(fields.reissuance_token == ValueField::Null)
+    fields.blinding_nonce.iter().all(|byte| *byte == 0)
+        && is_one(fields.amount)
+        && fields.reissuance_token == ValueField::Null
 }
 
-pub(crate) fn accepted_version(
-    observation: FamilyObservation,
-    budget: &mut LocalBudget,
-) -> Result<bool, MeterFault> {
-    budget.reserve_work(1)?;
+pub(crate) fn accepted_version(observation: FamilyObservation) -> bool {
     let FamilyObservation::FamilyFields(fields) = observation else {
-        return Ok(false);
+        return false;
     };
-    let inspected = match fields.family {
-        Family::Burn | Family::Key => 17,
-        Family::Marker => 25,
-    };
-    budget.reserve_work(inspected)?;
-    let major = fields.major == 0;
-    let minor = fields.minor == 0;
-    Ok(match fields.family {
-        Family::Burn | Family::Key => major && minor,
-        Family::Marker => {
-            let patch = fields.patch == 0;
-            major && minor && patch
-        }
-    })
+    fields.major == 0 && fields.minor == 0 && (fields.family != Family::Marker || fields.patch == 0)
 }
 
 fn burn_matches(
@@ -578,128 +353,90 @@ pub(crate) fn burn<'a>(
     fields: OutputFields<'a>,
     observation: FamilyObservation,
     selected_asset: NativeAsset,
-    budget: &mut LocalBudget,
-) -> Result<BurnResult<'a>, MeterFault> {
-    if !accepted_version(observation, budget)? {
-        return Ok(BurnResult::NoContribution);
+) -> BurnResult<'a> {
+    if !accepted_version(observation) {
+        return BurnResult::NoContribution;
     }
     let FamilyObservation::FamilyFields(family) = observation else {
-        return Ok(BurnResult::NoContribution);
+        return BurnResult::NoContribution;
     };
-    budget.reserve_work(1)?;
     if family.family != Family::Burn {
-        return Ok(BurnResult::NoContribution);
+        return BurnResult::NoContribution;
     }
-    budget.reserve_work(1)?;
     let AssetField::Explicit(asset) = fields.asset else {
-        return Ok(BurnResult::NoContribution);
+        return BurnResult::NoContribution;
     };
-    if !equal_asset(asset, selected_asset, budget)? {
-        return Ok(BurnResult::NoContribution);
+    if !equal_asset(asset, selected_asset) {
+        return BurnResult::NoContribution;
     }
-    let Some(magnitude) = nonnegative_magnitude(fields.value, budget)? else {
-        return Ok(BurnResult::NoContribution);
+    let Some(magnitude) = nonnegative_magnitude(fields.value) else {
+        return BurnResult::NoContribution;
     };
-    budget.reserve_work(32)?;
     let raw_asset = NativeAsset::from_bytes(core::array::from_fn(|i| family.value[31 - i]));
-    Ok(BurnResult::Contribution(make_burn(
-        subject,
-        magnitude,
-        &family.value,
-        raw_asset,
-    )))
+    BurnResult::Contribution(make_burn(subject, magnitude, &family.value, raw_asset))
 }
 
-pub(crate) fn declaration(
-    observation: FamilyObservation,
-    budget: &mut LocalBudget,
-) -> Result<DeclarationResult, MeterFault> {
-    if !accepted_version(observation, budget)? {
-        return Ok(DeclarationResult::NoDeclaration);
+pub(crate) fn declaration(observation: FamilyObservation) -> DeclarationResult {
+    if !accepted_version(observation) {
+        return DeclarationResult::NoDeclaration;
     }
     let FamilyObservation::FamilyFields(family) = observation else {
-        return Ok(DeclarationResult::NoDeclaration);
+        return DeclarationResult::NoDeclaration;
     };
-    budget.reserve_work(1)?;
     if family.family != Family::Key {
-        return Ok(DeclarationResult::NoDeclaration);
+        return DeclarationResult::NoDeclaration;
     }
-    budget.reserve_work(32)?;
-    Ok(DeclarationResult::Word(family.value))
+    DeclarationResult::Word(family.value)
 }
 
 const MARKER_PREFIX: [u8; 11] = [
     0xa3, 0x00, 0x68, 0x6f, 0x2e, 0x70, 0x6e, 0x2e, 0x74, 0x2e, 0x6d,
 ];
 
-fn raw_candidate(script: &[u8]) -> (bool, usize) {
-    let mut inspected = 0usize;
-    let mut byte = |index: usize| {
-        let value = script.get(index).copied();
-        inspected += usize::from(value.is_some());
-        value
-    };
-    if byte(0) != Some(0x6a) {
-        return (false, inspected);
+pub(crate) fn candidate(script: &[u8]) -> bool {
+    if script.first() != Some(&0x6a) {
+        return false;
     }
-    let Some(opcode) = byte(1) else {
-        return (false, inspected);
+    let Some(opcode) = script.get(1) else {
+        return false;
     };
     let (header, length) = match opcode {
-        0x00..=0x4b => (2usize, u32::from(opcode)),
+        0x00..=0x4b => (2usize, u32::from(*opcode)),
         0x4c => {
-            let Some(length) = byte(2) else {
-                return (false, inspected);
+            let Some(length) = script.get(2) else {
+                return false;
             };
-            (3, u32::from(length))
+            (3, u32::from(*length))
         }
         0x4d => {
-            let (Some(a), Some(b)) = (byte(2), byte(3)) else {
-                return (false, inspected);
+            let (Some(a), Some(b)) = (script.get(2), script.get(3)) else {
+                return false;
             };
-            (4, u32::from(u16::from_le_bytes([a, b])))
+            (4, u32::from(u16::from_le_bytes([*a, *b])))
         }
         0x4e => {
-            let (Some(a), Some(b), Some(c), Some(d)) = (byte(2), byte(3), byte(4), byte(5)) else {
-                return (false, inspected);
+            let (Some(a), Some(b), Some(c), Some(d)) =
+                (script.get(2), script.get(3), script.get(4), script.get(5))
+            else {
+                return false;
             };
-            (6, u32::from_le_bytes([a, b, c, d]))
+            (6, u32::from_le_bytes([*a, *b, *c, *d]))
         }
-        _ => return (false, inspected),
+        _ => return false,
     };
     if length < 11 || script.len().saturating_sub(header) < 11 {
-        return (false, inspected);
+        return false;
     }
-    for (index, expected) in MARKER_PREFIX.iter().enumerate() {
-        if byte(header + index) != Some(*expected) {
-            return (false, inspected);
-        }
-    }
-    (true, inspected)
+    script[header..header + 11] == MARKER_PREFIX
 }
 
-pub(crate) fn candidate(script: &[u8], budget: &mut LocalBudget) -> Result<bool, MeterFault> {
-    let reserved = script.len().min(17);
-    budget.reserve_work(reserved)?;
-    let (found, inspected) = raw_candidate(script);
-    budget.reconcile_work(reserved, inspected);
-    Ok(found)
-}
-
-pub(crate) fn candidates(
-    scripts: &[&[u8]],
-    budget: &mut LocalBudget,
-) -> Result<CandidateCount, MeterFault> {
+pub(crate) fn candidates(scripts: &[&[u8]]) -> Result<CandidateCount, Unable> {
     let mut count = 0u64;
     let mut sole_index = None;
     for (index, script) in scripts.iter().enumerate() {
-        budget.reserve_work(1)?;
-        if candidate(script, budget)? {
-            let index = u64::try_from(index)
-                .map_err(|_| MeterFault::Unrepresentable(Dimension::WorkUnits))?;
-            count = count
-                .checked_add(1)
-                .ok_or(MeterFault::Unrepresentable(Dimension::WorkUnits))?;
+        if candidate(script) {
+            let index = u64::try_from(index).map_err(|_| Unable::UnrepresentableCount)?;
+            count = count.checked_add(1).ok_or(Unable::UnrepresentableCount)?;
             sole_index = (count == 1).then_some(index);
         }
     }
@@ -709,20 +446,6 @@ pub(crate) fn candidates(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn ceilings() -> LocalCeilings {
-        LocalCeilings {
-            input_bytes: u64::MAX,
-            work_units: u64::MAX,
-            temporary_bytes: u64::MAX,
-            resident_bytes: u64::MAX,
-            output_bytes: u64::MAX,
-        }
-    }
-
-    fn budget() -> LocalBudget {
-        LocalBudget::new(ceilings())
-    }
 
     fn family(
         family: Family,
@@ -762,7 +485,7 @@ mod tests {
             value_one,
             ValueField::Null,
         );
-        assert_eq!(issuance_eligible(eligible, &mut budget()), Ok(true));
+        assert!(issuance_eligible(eligible));
         let variants = [
             IssuanceFields {
                 input_kind: InputKind::PegIn,
@@ -801,20 +524,17 @@ mod tests {
             },
         ];
         for variant in variants {
-            assert_eq!(issuance_eligible(variant, &mut budget()), Ok(false));
+            assert!(!issuance_eligible(variant));
         }
 
         let unspendable = OutputFields::new(&[0x6a], AssetField::Explicit(asset), value_one);
-        assert_eq!(visible_unit(unspendable, asset, &mut budget()), Ok(true));
-        assert_eq!(
-            visible_unit(unspendable, wrong_asset, &mut budget()),
-            Ok(false)
-        );
+        assert!(visible_unit(unspendable, asset));
+        assert!(!visible_unit(unspendable, wrong_asset));
         let hidden = OutputFields {
             value: ValueField::Confidential,
             ..unspendable
         };
-        assert_eq!(visible_unit(hidden, asset, &mut budget()), Ok(false));
+        assert!(!visible_unit(hidden, asset));
         let padded = OutputFields {
             value: ValueField::Explicit {
                 sign: Sign::Positive,
@@ -822,7 +542,7 @@ mod tests {
             },
             ..unspendable
         };
-        assert_eq!(visible_unit(padded, asset, &mut budget()), Ok(true));
+        assert!(visible_unit(padded, asset));
 
         let payload = core::array::from_fn(|i| i as u8);
         let observation = family(Family::Burn, 0, 0, u64::MAX, payload);
@@ -835,7 +555,7 @@ mod tests {
             ..unspendable
         };
         assert!(
-            matches!(burn(subject, zero_fields, observation, asset, &mut budget()), Ok(BurnResult::Contribution(c)) if c.magnitude == zero)
+            matches!(burn(subject, zero_fields, observation, asset), BurnResult::Contribution(c) if c.magnitude == zero)
         );
         let wide_fields = OutputFields {
             value: ValueField::Explicit {
@@ -844,56 +564,26 @@ mod tests {
             },
             ..unspendable
         };
-        let result = burn(subject, wide_fields, observation, asset, &mut budget());
+        let result = burn(subject, wide_fields, observation, asset);
         assert!(
-            matches!(result, Ok(BurnResult::Contribution(c)) if c.subject == subject && c.magnitude == wide && c.raw_asset.as_bytes()[0] == 31 && c.raw_asset.as_bytes()[31] == 0)
+            matches!(result, BurnResult::Contribution(c) if c.subject == subject && c.magnitude == wide && c.raw_asset.as_bytes()[0] == 31 && c.raw_asset.as_bytes()[31] == 0)
         );
         assert_eq!(
-            burn(
-                subject,
-                wide_fields,
-                observation,
-                wrong_asset,
-                &mut budget()
-            ),
-            Ok(BurnResult::NoContribution)
+            burn(subject, wide_fields, observation, wrong_asset,),
+            BurnResult::NoContribution
         );
         let key = family(Family::Key, 0, 0, u64::MAX, payload);
-        assert_eq!(
-            declaration(key, &mut budget()),
-            Ok(DeclarationResult::Word(payload))
-        );
-        assert_eq!(
-            declaration(observation, &mut budget()),
-            Ok(DeclarationResult::NoDeclaration)
-        );
+        assert_eq!(declaration(key), DeclarationResult::Word(payload));
+        assert_eq!(declaration(observation), DeclarationResult::NoDeclaration);
 
         for kind in [Family::Burn, Family::Key] {
-            assert_eq!(
-                accepted_version(family(kind, 0, 0, 0, payload), &mut budget()),
-                Ok(true)
-            );
-            assert_eq!(
-                accepted_version(family(kind, 0, 0, u64::MAX, payload), &mut budget()),
-                Ok(true)
-            );
-            assert_eq!(
-                accepted_version(family(kind, 1, 0, 0, payload), &mut budget()),
-                Ok(false)
-            );
-            assert_eq!(
-                accepted_version(family(kind, 0, 1, 0, payload), &mut budget()),
-                Ok(false)
-            );
+            assert!(accepted_version(family(kind, 0, 0, 0, payload)));
+            assert!(accepted_version(family(kind, 0, 0, u64::MAX, payload)));
+            assert!(!accepted_version(family(kind, 1, 0, 0, payload)));
+            assert!(!accepted_version(family(kind, 0, 1, 0, payload)));
         }
-        assert_eq!(
-            accepted_version(family(Family::Marker, 0, 0, 0, payload), &mut budget()),
-            Ok(true)
-        );
-        assert_eq!(
-            accepted_version(family(Family::Marker, 0, 0, 1, payload), &mut budget()),
-            Ok(false)
-        );
+        assert!(accepted_version(family(Family::Marker, 0, 0, 0, payload)));
+        assert!(!accepted_version(family(Family::Marker, 0, 0, 1, payload)));
     }
 
     /// ´test:unit:candidates-count-raw-prefixes´
@@ -908,10 +598,11 @@ mod tests {
         let unfinished = [
             0x6a, 0x4c, 0x0b, 0xa3, 0x00, 0x68, 0x6f, 0x2e, 0x70, 0x6e, 0x2e, 0x74, 0x2e, 0x6d,
         ];
-        assert_eq!(candidate(&CANONICAL_MARKER, &mut budget()), Ok(true));
-        assert_eq!(candidate(&unfinished, &mut budget()), Ok(true));
+        assert!(candidate(&CANONICAL_MARKER));
+        assert!(candidate(&unfinished));
+        assert!(!candidate(&[0x01, 0x4c, 0x0b, 0xa3]));
         assert_eq!(
-            candidates(&[&CANONICAL_MARKER, &unfinished], &mut budget()),
+            candidates(&[&CANONICAL_MARKER, &unfinished]),
             Ok(CandidateCount {
                 count: 2,
                 sole_index: None
@@ -929,7 +620,7 @@ mod tests {
             &wide32[..],
             &missing_remainder[..],
         ] {
-            assert_eq!(candidate(script, &mut budget()), Ok(true));
+            assert!(candidate(script));
         }
         let non_push = [&[0x6a, 0x4f][..], &prefix].concat();
         let too_short16 = [&[0x6a, 0x4d, 0x0a, 0x00][..], &prefix].concat();
@@ -945,16 +636,8 @@ mod tests {
             &truncated,
             &changed,
         ] {
-            assert_eq!(candidate(script, &mut budget()), Ok(false));
+            assert!(!candidate(script));
         }
-        let mut tight = LocalBudget::new(LocalCeilings {
-            work_units: 15,
-            ..ceilings()
-        });
-        assert_eq!(
-            candidates(&[&direct, &unfinished], &mut tight),
-            Err(MeterFault::Exhausted(Dimension::WorkUnits))
-        );
     }
 
     /// ´test:unit:boundary-retains-conditional-subject´
@@ -991,19 +674,21 @@ mod tests {
                 asset: selected_asset,
             },
         };
-        let generous = ceilings();
-        let answer = qualify(&request, generous);
+        let answer = qualify(&request);
         assert!(ptr::eq(answer.basis, &first));
         assert!(ptr::eq(answer.transaction, &request.transaction));
         assert!(same_subject(&answer, &request));
         assert!(
-            answer.usage.input_bytes > 0
-                && answer.usage.work_units > 0
-                && answer.usage.temporary_high_water > 0
-        );
-        assert_eq!(answer.usage.temporary_bytes, 0);
-        assert!(
             matches!(answer.outcome, LocalOutcome::Known(LocalValue::Burn(BurnResult::Contribution(c))) if c.subject == subject && c.magnitude == magnitude && c.raw_asset.as_bytes()[0] == 31)
+        );
+        let version_request = LocalRequest {
+            family_observation: Some(family(Family::Marker, 0, 0, 0, payload)),
+            query: Query::FamilyVersion,
+            ..request
+        };
+        assert_eq!(
+            qualify(&version_request).outcome(),
+            LocalOutcome::Known(LocalValue::Bool(true))
         );
 
         let missing = LocalRequest {
@@ -1011,7 +696,7 @@ mod tests {
             ..request
         };
         assert_eq!(
-            qualify(&missing, generous).outcome,
+            qualify(&missing).outcome,
             LocalOutcome::Unable(Unable::MissingOperand(MissingOperand::FamilyObservation))
         );
         let not_family = LocalRequest {
@@ -1019,14 +704,14 @@ mod tests {
             ..request
         };
         assert_eq!(
-            qualify(&not_family, generous).outcome,
+            qualify(&not_family).outcome,
             LocalOutcome::Known(LocalValue::Burn(BurnResult::NoContribution))
         );
         let other_branch = LocalRequest {
             basis: &second,
             ..request
         };
-        let other_answer = qualify(&other_branch, generous);
+        let other_answer = qualify(&other_branch);
         assert!(ptr::eq(other_answer.basis, &second));
         assert!(matches!(
             other_answer.outcome,
@@ -1037,7 +722,7 @@ mod tests {
             ..request
         };
         assert_eq!(
-            qualify(&conflict, generous).outcome,
+            qualify(&conflict).outcome,
             LocalOutcome::Refused(Refused::ConflictingSubject)
         );
 
@@ -1051,7 +736,6 @@ mod tests {
             transaction: &request.transaction,
             output_subject: wrong.output_subject.as_ref(),
             outcome: answer.outcome,
-            usage: answer.usage,
         };
         assert!(!same_subject(&constructed, &request));
         #[cfg(debug_assertions)]
@@ -1062,8 +746,7 @@ mod tests {
                     &first,
                     &request.transaction,
                     wrong.output_subject.as_ref(),
-                    answer.outcome,
-                    answer.usage
+                    answer.outcome
                 ))
                 .is_err()
             );

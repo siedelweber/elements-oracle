@@ -3,7 +3,7 @@
 use super::super::values::{RequestIntakeOutcome, SuppliedDeclarationView};
 use super::*;
 use crate::amounts::UnsignedMagnitude;
-use elements_oracle::border::{FamilyVersion, LocalCeilings};
+use elements_oracle::border::FamilyVersion;
 use elements_witness_types::{NativeAsset, TransactionId};
 
 struct Opaque;
@@ -16,16 +16,6 @@ impl ConstructionNativeTypes for Native {
     type IssuanceIntent = Opaque;
     type LineageIntent = Opaque;
     type LineageConstants = Opaque;
-}
-
-fn ceilings() -> LocalCeilings {
-    LocalCeilings {
-        input_bytes: 100_000,
-        work_units: 100_000,
-        temporary_bytes: 100_000,
-        resident_bytes: 100_000,
-        output_bytes: 100_000,
-    }
 }
 
 fn subject(tx: u8, index: u64) -> OutputSubject {
@@ -49,7 +39,6 @@ fn make_funding<'a>(opaque: &'a Opaque, inputs: &'a [OutputSubject]) -> FundingV
 fn common<'a>(
     opaque: &'a Opaque,
     funding: &'a FundingView<'a, Native>,
-    limits: &'a LocalCeilings,
     declaration: Option<&'a DeclarationIntentView>,
     placement: PlacementView<'a, Native>,
 ) -> CommonIntentView<'a, Native> {
@@ -59,7 +48,6 @@ fn common<'a>(
         funding: Some(funding),
         placement: Some(placement),
         declaration,
-        limits,
     }
 }
 
@@ -80,7 +68,6 @@ fn assert_role_conflict(
     later: RoleOccurrence,
 ) {
     let opaque = Opaque;
-    let limits = ceilings();
     let funding = make_funding(&opaque, funding_inputs);
     let intersection = IntersectionView {
         intent: Some(&opaque),
@@ -97,7 +84,6 @@ fn assert_role_conflict(
         common: common(
             &opaque,
             &funding,
-            &limits,
             None,
             PlacementView::Intersection(Some(&intersection)),
         ),
@@ -105,8 +91,7 @@ fn assert_role_conflict(
         issuance: Some(TransactionId::from_bytes([9; 32])),
         unit: Some(primary),
     };
-    let mut charge = ConstructionCharge::new(ceilings());
-    match check_movement_intent(&movement, &mut charge).outcome() {
+    match check_movement_intent(&movement).outcome() {
         RequestIntakeOutcome::Refused(reason) => assert_eq!(
             *reason,
             RequestIntakeRefusal::ConflictingInputs(earlier, later)
@@ -120,7 +105,6 @@ fn assert_role_conflict(
 fn request_intake_version() {
     // (´verif:richeck:version´)
     let opaque = Opaque;
-    let limits = ceilings();
     let inputs = [subject(1, 0)];
     let funding = make_funding(&opaque, &inputs);
     let declaration = DeclarationIntentView {
@@ -131,39 +115,30 @@ fn request_intake_version() {
         common: common(
             &opaque,
             &funding,
-            &limits,
             Some(&declaration),
             PlacementView::OutsideLineage,
         ),
         issuing: Some(subject(2, 0)),
         contract_field: Some(&[3; 32]),
     };
-    let mut charge = ConstructionCharge::new(ceilings());
     assert!(matches!(
-        check_issuance_intent(&issuance, &mut charge).outcome(),
+        check_issuance_intent(&issuance).outcome(),
         RequestIntakeOutcome::IntentChecked(_)
     ));
     let movement = SuppliedMovementView {
-        common: common(
-            &opaque,
-            &funding,
-            &limits,
-            None,
-            PlacementView::OutsideLineage,
-        ),
+        common: common(&opaque, &funding, None, PlacementView::OutsideLineage),
         asset: Some(asset(2)),
         issuance: Some(TransactionId::from_bytes([4; 32])),
         unit: Some(subject(2, 0)),
     };
     assert!(matches!(
-        check_movement_intent(&movement, &mut charge).outcome(),
+        check_movement_intent(&movement).outcome(),
         RequestIntakeOutcome::IntentChecked(_)
     ));
     let movement_with_declaration = SuppliedMovementView {
         common: common(
             &opaque,
             &funding,
-            &limits,
             Some(&declaration),
             PlacementView::OutsideLineage,
         ),
@@ -172,7 +147,7 @@ fn request_intake_version() {
         unit: Some(subject(2, 0)),
     };
     assert!(matches!(
-        check_movement_intent(&movement_with_declaration, &mut charge).outcome(),
+        check_movement_intent(&movement_with_declaration).outcome(),
         RequestIntakeOutcome::IntentChecked(_)
     ));
     let declaration_ok = SuppliedDeclarationView {
@@ -186,10 +161,9 @@ fn request_intake_version() {
             contract_field: Some(&[3; 32]),
             destination: Some(&opaque),
         },
-        limits: &limits,
     };
     assert!(matches!(
-        check_declaration_intent(&declaration_ok, &mut charge).outcome(),
+        check_declaration_intent(&declaration_ok).outcome(),
         RequestIntakeOutcome::IntentChecked(_)
     ));
     for bad in [
@@ -218,7 +192,6 @@ fn request_intake_version() {
             common: common(
                 &opaque,
                 &funding,
-                &limits,
                 Some(&declaration),
                 PlacementView::OutsideLineage,
             ),
@@ -226,14 +199,13 @@ fn request_intake_version() {
             contract_field: Some(&[3; 32]),
         };
         assert!(matches!(
-            check_issuance_intent(&issuance_bad, &mut charge).outcome(),
+            check_issuance_intent(&issuance_bad).outcome(),
             RequestIntakeOutcome::Refused(RequestIntakeRefusal::BadVersion)
         ));
         let movement_bad = SuppliedMovementView {
             common: common(
                 &opaque,
                 &funding,
-                &limits,
                 Some(&declaration),
                 PlacementView::OutsideLineage,
             ),
@@ -242,7 +214,7 @@ fn request_intake_version() {
             unit: Some(inputs[0]),
         };
         assert!(matches!(
-            check_movement_intent(&movement_bad, &mut charge).outcome(),
+            check_movement_intent(&movement_bad).outcome(),
             RequestIntakeOutcome::Refused(RequestIntakeRefusal::BadVersion)
         ));
         let declaration_view = SuppliedDeclarationView {
@@ -256,10 +228,9 @@ fn request_intake_version() {
                 contract_field: Some(&[3; 32]),
                 destination: Some(&opaque),
             },
-            limits: &limits,
         };
         assert!(matches!(
-            check_declaration_intent(&declaration_view, &mut charge).outcome(),
+            check_declaration_intent(&declaration_view).outcome(),
             RequestIntakeOutcome::Refused(RequestIntakeRefusal::BadVersion)
         ));
     }
@@ -267,7 +238,6 @@ fn request_intake_version() {
         common: common(
             &opaque,
             &funding,
-            &limits,
             Some(&declaration),
             PlacementView::OutsideLineage,
         ),
@@ -275,7 +245,7 @@ fn request_intake_version() {
         contract_field: Some(&[3; 32]),
     };
     assert!(matches!(
-        check_issuance_intent(&missing, &mut charge).outcome(),
+        check_issuance_intent(&missing).outcome(),
         RequestIntakeOutcome::Need(RequestIntakeNeed::MissingOperand(Field::Issuing))
     ));
     let bad_declaration = DeclarationIntentView {
@@ -289,7 +259,6 @@ fn request_intake_version() {
         common: common(
             &opaque,
             &funding,
-            &limits,
             Some(&bad_declaration),
             PlacementView::OutsideLineage,
         ),
@@ -297,7 +266,7 @@ fn request_intake_version() {
         contract_field: Some(&[3; 32]),
     };
     assert!(matches!(
-        check_issuance_intent(&missing_early, &mut charge).outcome(),
+        check_issuance_intent(&missing_early).outcome(),
         RequestIntakeOutcome::Need(RequestIntakeNeed::MissingOperand(Field::Issuing))
     ));
     let late_intersection = IntersectionView {
@@ -315,7 +284,6 @@ fn request_intake_version() {
         common: common(
             &opaque,
             &funding,
-            &limits,
             Some(&bad_declaration),
             PlacementView::Intersection(Some(&late_intersection)),
         ),
@@ -324,44 +292,8 @@ fn request_intake_version() {
         unit: Some(subject(2, 0)),
     };
     assert!(matches!(
-        check_movement_intent(&late_missing, &mut charge).outcome(),
+        check_movement_intent(&late_missing).outcome(),
         RequestIntakeOutcome::Refused(RequestIntakeRefusal::BadVersion)
-    ));
-    let mut tight = ConstructionCharge::new(LocalCeilings {
-        input_bytes: 0,
-        ..ceilings()
-    });
-    assert!(matches!(
-        check_movement_intent(&movement, &mut tight).outcome(),
-        RequestIntakeOutcome::Need(RequestIntakeNeed::AllowanceSpent(Dimension::InputBytes, _))
-    ));
-    assert_eq!(tight.usage().input_bytes, 0);
-    let zero_limits = LocalCeilings {
-        input_bytes: 0,
-        work_units: 0,
-        temporary_bytes: 0,
-        resident_bytes: 0,
-        output_bytes: 0,
-    };
-    let carried_zero = SuppliedMovementView {
-        common: common(
-            &opaque,
-            &funding,
-            &zero_limits,
-            None,
-            PlacementView::OutsideLineage,
-        ),
-        asset: Some(asset(2)),
-        issuance: Some(TransactionId::from_bytes([4; 32])),
-        unit: Some(subject(2, 0)),
-    };
-    let mut same_tight = ConstructionCharge::new(LocalCeilings {
-        input_bytes: 0,
-        ..ceilings()
-    });
-    assert!(matches!(
-        check_movement_intent(&carried_zero, &mut same_tight).outcome(),
-        RequestIntakeOutcome::Need(RequestIntakeNeed::AllowanceSpent(Dimension::InputBytes, _))
     ));
 }
 
@@ -370,24 +302,16 @@ fn request_intake_version() {
 fn request_intake_roles() {
     // (´verif:richeck:roles´)
     let opaque = Opaque;
-    let limits = ceilings();
     let primary = subject(1, u64::MAX);
     let inputs = [subject(1, u64::MAX - 1), subject(2, u64::MAX)];
     let funding = make_funding(&opaque, &inputs);
     let issuance = SuppliedIssuanceView {
-        common: common(
-            &opaque,
-            &funding,
-            &limits,
-            None,
-            PlacementView::OutsideLineage,
-        ),
+        common: common(&opaque, &funding, None, PlacementView::OutsideLineage),
         issuing: Some(primary),
         contract_field: Some(&[0; 32]),
     };
-    let mut charge = ConstructionCharge::new(ceilings());
     assert!(matches!(
-        check_issuance_intent(&issuance, &mut charge).outcome(),
+        check_issuance_intent(&issuance).outcome(),
         RequestIntakeOutcome::IntentChecked(_)
     ));
     let repeated = [inputs[0], inputs[0]];
@@ -403,10 +327,9 @@ fn request_intake_roles() {
             unit: Some(primary),
             destination: Some(&opaque),
         },
-        limits: &limits,
     };
     assert!(matches!(
-        check_declaration_intent(&declaration, &mut charge).outcome(),
+        check_declaration_intent(&declaration).outcome(),
         RequestIntakeOutcome::Refused(RequestIntakeRefusal::ConflictingInputs(
             RoleOccurrence {
                 role: Role::Funding,
@@ -436,7 +359,6 @@ fn request_intake_roles() {
         common: common(
             &opaque,
             &funding,
-            &limits,
             None,
             PlacementView::Intersection(Some(&intersection)),
         ),
@@ -445,7 +367,7 @@ fn request_intake_roles() {
         unit: Some(primary),
     };
     assert!(matches!(
-        check_movement_intent(&movement, &mut charge).outcome(),
+        check_movement_intent(&movement).outcome(),
         RequestIntakeOutcome::Refused(RequestIntakeRefusal::ConflictingInputs(
             RoleOccurrence {
                 role: Role::Funding,
@@ -533,18 +455,6 @@ fn request_intake_roles() {
         r(Role::Funding, 1),
         r(Role::Source, 0),
     );
-    let mut tight = ConstructionCharge::new(ceilings());
-    let before = check_issuance_intent(&issuance, &mut tight)
-        .usage()
-        .work_units;
-    let mut limited = ConstructionCharge::new(LocalCeilings {
-        work_units: before - 1,
-        ..ceilings()
-    });
-    assert!(matches!(
-        check_issuance_intent(&issuance, &mut limited).outcome(),
-        RequestIntakeOutcome::Need(RequestIntakeNeed::AllowanceSpent(Dimension::WorkUnits, _))
-    ));
 }
 
 /// ´test:unit:request-intake-operands´
@@ -552,7 +462,6 @@ fn request_intake_roles() {
 fn request_intake_operands() {
     // (´verif:richeck:operands´)
     let opaque = Opaque;
-    let limits = ceilings();
     let funding = make_funding(&opaque, &[]);
     let handles: [OutputSubject; 0] = [];
     let sources: [OutputSubject; 0] = [];
@@ -573,7 +482,6 @@ fn request_intake_operands() {
         common: common(
             &opaque,
             &funding,
-            &limits,
             None,
             PlacementView::Intersection(Some(&intersection)),
         ),
@@ -581,18 +489,12 @@ fn request_intake_operands() {
         issuance: Some(TransactionId::from_bytes([1; 32])),
         unit: Some(subject(1, 0)),
     };
-    let mut charge = ConstructionCharge::new(ceilings());
-    let first = check_movement_intent(&movement, &mut charge);
+    let first = check_movement_intent(&movement);
     assert!(matches!(
         first.outcome(),
         RequestIntakeOutcome::IntentChecked(value)
             if matches!(value.view(), RequestView::Movement(original) if core::ptr::eq(*original, &movement))
     ));
-    assert_eq!(first.usage().temporary_bytes, 0);
-    let first_input = first.usage().input_bytes;
-    let second = check_movement_intent(&movement, &mut charge);
-    assert!(second.usage().input_bytes > first_input);
-    assert!(second.usage().temporary_high_water >= first.usage().temporary_high_water);
     let mismatch = IntersectionView {
         intent: Some(&opaque),
         constants: Some(&opaque),
@@ -608,7 +510,6 @@ fn request_intake_operands() {
         common: common(
             &opaque,
             &funding,
-            &limits,
             None,
             PlacementView::Intersection(Some(&mismatch)),
         ),
@@ -617,7 +518,7 @@ fn request_intake_operands() {
         unit: Some(subject(1, 0)),
     };
     assert!(matches!(
-        check_movement_intent(&mismatch_view, &mut charge).outcome(),
+        check_movement_intent(&mismatch_view).outcome(),
         RequestIntakeOutcome::Refused(RequestIntakeRefusal::InvalidIntent(Field::RequestedAsset))
     ));
     let missing_constants = IntersectionView {
@@ -635,7 +536,6 @@ fn request_intake_operands() {
         common: common(
             &opaque,
             &funding,
-            &limits,
             None,
             PlacementView::Intersection(Some(&missing_constants)),
         ),
@@ -644,7 +544,7 @@ fn request_intake_operands() {
         unit: Some(subject(1, 0)),
     };
     assert!(matches!(
-        check_movement_intent(&missing_view, &mut charge).outcome(),
+        check_movement_intent(&missing_view).outcome(),
         RequestIntakeOutcome::Need(RequestIntakeNeed::MissingOperand(Field::LineageConstants))
     ));
     let declaration = SuppliedDeclarationView {
@@ -658,10 +558,9 @@ fn request_intake_operands() {
             contract_field: None,
             destination: Some(&opaque),
         },
-        limits: &limits,
     };
     assert!(matches!(
-        check_declaration_intent(&declaration, &mut charge).outcome(),
+        check_declaration_intent(&declaration).outcome(),
         RequestIntakeOutcome::Need(RequestIntakeNeed::MissingOperand(Field::Issuing))
     ));
     let missing_contract = SuppliedDeclarationView {
@@ -675,10 +574,9 @@ fn request_intake_operands() {
             contract_field: None,
             destination: Some(&opaque),
         },
-        limits: &limits,
     };
     assert!(matches!(
-        check_declaration_intent(&missing_contract, &mut charge).outcome(),
+        check_declaration_intent(&missing_contract).outcome(),
         RequestIntakeOutcome::Need(RequestIntakeNeed::MissingOperand(Field::ContractField))
     ));
     let bad_deposit = IntersectionView {
@@ -696,7 +594,6 @@ fn request_intake_operands() {
         common: common(
             &opaque,
             &funding,
-            &limits,
             None,
             PlacementView::Intersection(Some(&bad_deposit)),
         ),
@@ -705,7 +602,7 @@ fn request_intake_operands() {
         unit: Some(subject(1, 0)),
     };
     assert!(matches!(
-        check_movement_intent(&deposit_view, &mut charge).outcome(),
+        check_movement_intent(&deposit_view).outcome(),
         RequestIntakeOutcome::Refused(RequestIntakeRefusal::InvalidIntent(Field::RequestedDeposit))
     ));
     let zero_deposit = IntersectionView {
@@ -723,7 +620,6 @@ fn request_intake_operands() {
         common: common(
             &opaque,
             &funding,
-            &limits,
             None,
             PlacementView::Intersection(Some(&zero_deposit)),
         ),
@@ -732,7 +628,7 @@ fn request_intake_operands() {
         unit: Some(subject(1, 0)),
     };
     assert!(matches!(
-        check_movement_intent(&zero_view, &mut charge).outcome(),
+        check_movement_intent(&zero_view).outcome(),
         RequestIntakeOutcome::Refused(RequestIntakeRefusal::InvalidIntent(Field::FixedDeposit))
     ));
 }

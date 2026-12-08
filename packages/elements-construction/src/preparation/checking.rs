@@ -1,20 +1,17 @@
-//! Metered component consistency over genuine intake and a typed report (´alg:pccheck:sequence´).
+//! Component consistency over genuine intake and a typed report (´alg:pccheck:sequence´).
 
 use core::cmp::Ordering;
-use core::mem::size_of;
 use core::ptr;
-use elements_oracle::border::{Dimension, FamilyVersion, LocalUsage};
+use elements_oracle::border::FamilyVersion;
 use elements_witness_types::{NativeAsset, OutputSubject, TransactionId};
 
-use crate::accounting::{ChargeFault, ConstructionCharge};
 use crate::amounts::{
     self, AmountFault, AmountRow, AmountRows, FeeRow, FeeRows, UnsignedMagnitude, amount_eq,
     asset_eq, fee_ordering,
 };
 use crate::intent::{
-    self, ConstructionNativeTypes, DeclarationPlacementView, PlacementView, RequestIntakeAnswer,
-    RequestIntakeOutcome, RequestView, Role, SuppliedDeclarationView, SuppliedIssuanceView,
-    SuppliedMovementView,
+    self, ConstructionNativeTypes, DeclarationPlacementView, PlacementView, RequestIntakeOutcome,
+    RequestView, Role, SuppliedDeclarationView, SuppliedIssuanceView, SuppliedMovementView,
 };
 
 use super::port::ConstructionProducerPort;
@@ -38,21 +35,6 @@ impl From<ConstructionComponentNeed> for Failure {
     }
 }
 
-impl From<ChargeFault> for ConstructionComponentNeed {
-    fn from(value: ChargeFault) -> Self {
-        match value {
-            ChargeFault::ExhaustedDimension(dimension) => Self::ExhaustedDimension(dimension),
-            ChargeFault::UnrepresentableCharge(dimension) => Self::UnrepresentableCharge(dimension),
-        }
-    }
-}
-
-impl From<ChargeFault> for Failure {
-    fn from(value: ChargeFault) -> Self {
-        Self::Need(value.into())
-    }
-}
-
 fn inconsistent(subject: ReportSubject) -> Failure {
     Failure::Refused(ConstructionComponentRefusal::InconsistentReport(subject))
 }
@@ -61,106 +43,27 @@ fn missing(subject: ReportSubject) -> Failure {
     Failure::Need(ConstructionComponentNeed::MissingEvidence(subject))
 }
 
-fn visit(charge: &mut ConstructionCharge, bytes: usize) -> Checked<()> {
-    charge.reserve_work(1)?;
-    charge.input(bytes)?;
-    Ok(())
+fn bounded_eq<T>(left: &T, right: &T, compare: impl FnOnce(&T, &T) -> bool) -> bool {
+    compare(left, right)
 }
-
-fn work(charge: &mut ConstructionCharge, units: usize) -> Checked<()> {
-    charge.reserve_work(units)?;
-    Ok(())
+fn same_subject(left: OutputSubject, right: OutputSubject) -> bool {
+    left == right
 }
-
-fn bounded_eq<T>(
-    left: &T,
-    right: &T,
-    bound: Option<usize>,
-    subject: ReportSubject,
-    compare: impl FnOnce(&T, &T) -> bool,
-    charge: &mut ConstructionCharge,
-) -> Checked<bool> {
-    let bound = bound.ok_or(ConstructionComponentNeed::UnavailableChargeBound(subject))?;
-    work(charge, bound)?;
-    Ok(compare(left, right))
+fn same_transaction(left: TransactionId, right: TransactionId) -> bool {
+    left == right
 }
-
-fn same_subject(
-    left: OutputSubject,
-    right: OutputSubject,
-    charge: &mut ConstructionCharge,
-) -> Checked<bool> {
-    work(charge, 40)?;
-    Ok(left == right)
+fn same_word(left: &[u8; 32], right: &[u8; 32]) -> bool {
+    left == right
 }
-
-fn same_transaction(
-    left: TransactionId,
-    right: TransactionId,
-    charge: &mut ConstructionCharge,
-) -> Checked<bool> {
-    work(charge, 32)?;
-    Ok(left == right)
+fn same_version(left: FamilyVersion, right: FamilyVersion) -> bool {
+    left == right
 }
-
-fn same_word(left: &[u8; 32], right: &[u8; 32], charge: &mut ConstructionCharge) -> Checked<bool> {
-    work(charge, 32)?;
-    Ok(left == right)
+fn same_asset(left: NativeAsset, right: NativeAsset) -> bool {
+    asset_eq(left, right)
 }
-
-fn same_version(
-    left: FamilyVersion,
-    right: FamilyVersion,
-    charge: &mut ConstructionCharge,
-) -> Checked<bool> {
-    work(charge, 24)?;
-    Ok(left == right)
-}
-
-fn same_asset(
-    left: NativeAsset,
-    right: NativeAsset,
-    charge: &mut ConstructionCharge,
-) -> Checked<bool> {
-    Ok(asset_eq(left, right, charge)?)
-}
-
-fn one(
-    charge: &mut ConstructionCharge,
-    amount: Option<UnsignedMagnitude<'_>>,
-    subject: ReportSubject,
-) -> Checked<bool> {
+fn one(amount: Option<UnsignedMagnitude<'_>>, subject: ReportSubject) -> Checked<bool> {
     let amount = amount.ok_or_else(|| missing(subject))?;
-    Ok(amount_eq(
-        amount,
-        UnsignedMagnitude::from_bytes(&[1]),
-        charge,
-    )?)
-}
-
-fn layout<N: ConstructionReportTypes>() -> Result<usize, ConstructionComponentNeed> {
-    // Include the answer, typed report descriptors, account, row and arithmetic locals,
-    // with an overlapping 512-byte call frame (´alg:pcport:lifetime´).
-    [
-        size_of::<ConstructionComponentAnswer<'_, '_, N>>(),
-        size_of::<RequestIntakeAnswer<'_, N>>(),
-        size_of::<ReportRef<'_, N>>(),
-        size_of::<ReportBody<'_, N>>(),
-        size_of::<ConstructionCharge>(),
-        size_of::<super::values::InputCredit<'_, N>>(),
-        size_of::<super::values::OutputDebit<'_, N>>(),
-        size_of::<u128>() * 2,
-        size_of::<NativeAsset>() * 2,
-        512,
-    ]
-    .into_iter()
-    .try_fold(0usize, |total, size| {
-        total
-            .checked_add(size)
-            .ok_or(ConstructionComponentNeed::UnrepresentableCharge(
-                Dimension::TemporaryBytes,
-            ))
-    })
+    Ok(amount_eq(amount, UnsignedMagnitude::from_bytes(&[1])))
 }
 
 fn same_answer_grounds<N: ConstructionReportTypes>(
@@ -209,12 +112,10 @@ fn make_answer<'v, 'r, N: ConstructionReportTypes>(
     report: Option<ReportRef<'r, N>>,
     candidate: &'v N::Candidate,
     basis: &'v N::Basis,
-    usage: LocalUsage,
     outcome: ConstructionComponentOutcome<'v, 'r, N>,
 ) -> ConstructionComponentAnswer<'v, 'r, N> {
     let answer = ConstructionComponentAnswer {
         view: retained_view,
-        usage,
         outcome,
     };
     // (´inv:oracleanswers:grounds´)
@@ -234,7 +135,6 @@ pub fn check_issuance_component<'v, 'r, N: ConstructionProducerPort>(
     basis: &'v N::Basis,
     port: &'r mut N,
     admission: ProducerAdmission<'v, N::Admission>,
-    charge: &mut ConstructionCharge,
 ) -> ConstructionComponentAnswer<'v, 'r, N> {
     check(
         RequestView::Issuance(view),
@@ -242,7 +142,6 @@ pub fn check_issuance_component<'v, 'r, N: ConstructionProducerPort>(
         basis,
         port,
         admission,
-        charge,
     )
 }
 
@@ -252,7 +151,6 @@ pub fn check_movement_component<'v, 'r, N: ConstructionProducerPort>(
     basis: &'v N::Basis,
     port: &'r mut N,
     admission: ProducerAdmission<'v, N::Admission>,
-    charge: &mut ConstructionCharge,
 ) -> ConstructionComponentAnswer<'v, 'r, N> {
     check(
         RequestView::Movement(view),
@@ -260,7 +158,6 @@ pub fn check_movement_component<'v, 'r, N: ConstructionProducerPort>(
         basis,
         port,
         admission,
-        charge,
     )
 }
 
@@ -270,7 +167,6 @@ pub fn check_declaration_component<'v, 'r, N: ConstructionProducerPort>(
     basis: &'v N::Basis,
     port: &'r mut N,
     admission: ProducerAdmission<'v, N::Admission>,
-    charge: &mut ConstructionCharge,
 ) -> ConstructionComponentAnswer<'v, 'r, N> {
     check(
         RequestView::Declaration(view),
@@ -278,7 +174,6 @@ pub fn check_declaration_component<'v, 'r, N: ConstructionProducerPort>(
         basis,
         port,
         admission,
-        charge,
     )
 }
 
@@ -288,24 +183,8 @@ fn check<'v, 'r, N: ConstructionProducerPort>(
     basis: &'v N::Basis,
     port: &'r mut N,
     admission: ProducerAdmission<'v, N::Admission>,
-    charge: &mut ConstructionCharge,
 ) -> ConstructionComponentAnswer<'v, 'r, N> {
-    let result = match layout::<N>().and_then(|bytes| {
-        charge
-            .reserve_temp(bytes)
-            .map(|()| bytes)
-            .map_err(Into::into)
-    }) {
-        Ok(bytes) => {
-            let result = check_inner(&view, candidate, basis, port, admission, charge);
-            let release = charge.release_temp(bytes);
-            match release {
-                Ok(()) => result,
-                Err(fault) => Err(fault.into()),
-            }
-        }
-        Err(reason) => Err(reason.into()),
-    };
+    let result = check_inner(&view, candidate, basis, port, admission);
     let outcome = match result {
         Ok(checked) => ConstructionComponentOutcome::ComponentChecked(checked),
         Err(Failure::Refused(reason)) => ConstructionComponentOutcome::ComponentRefused(reason),
@@ -320,29 +199,19 @@ fn check<'v, 'r, N: ConstructionProducerPort>(
         _ => None,
     };
     let retained_view = view.borrowed();
-    make_answer(
-        &view,
-        retained_view,
-        report,
-        candidate,
-        basis,
-        charge.usage(),
-        outcome,
-    )
+    make_answer(&view, retained_view, report, candidate, basis, outcome)
 }
-
 fn check_inner<'v, 'r, N: ConstructionProducerPort>(
     view: &RequestView<'v, N>,
     candidate: &'v N::Candidate,
     basis: &'v N::Basis,
     port: &'r mut N,
     admission: ProducerAdmission<'v, N::Admission>,
-    charge: &mut ConstructionCharge,
 ) -> Checked<CheckedConstructionComponent<'v, 'r, N>> {
     let intake = match view {
-        RequestView::Issuance(value) => intent::check_issuance_intent(value, charge),
-        RequestView::Movement(value) => intent::check_movement_intent(value, charge),
-        RequestView::Declaration(value) => intent::check_declaration_intent(value, charge),
+        RequestView::Issuance(value) => intent::check_issuance_intent(value),
+        RequestView::Movement(value) => intent::check_movement_intent(value),
+        RequestView::Declaration(value) => intent::check_declaration_intent(value),
     };
     match intake.outcome() {
         RequestIntakeOutcome::Refused(reason) => {
@@ -362,17 +231,7 @@ fn check_inner<'v, 'r, N: ConstructionProducerPort>(
             ConstructionComponentNeed::CarrierNotAdmitted(CarrierSubject::Intersection).into(),
         );
     }
-    work(charge, 1)?;
-    let bound = match view {
-        RequestView::Issuance(_) => N::issuance_call_charge(),
-        RequestView::Movement(_) => N::movement_call_charge(),
-        RequestView::Declaration(_) => N::declaration_call_charge(),
-    }
-    .ok_or(ConstructionComponentNeed::UnavailableChargeBound(
-        ReportSubject::ProducerCall,
-    ))?;
-    let reservation = charge.reserve_port(bound)?;
-    let result = match (view, intake.outcome()) {
+    let report = match (view, intake.outcome()) {
         (RequestView::Issuance(_), RequestIntakeOutcome::IntentChecked(validated)) => port
             .report_issuance(validated, candidate, basis)
             .map(ReportRef::Issuance),
@@ -383,10 +242,8 @@ fn check_inner<'v, 'r, N: ConstructionProducerPort>(
             .report_declaration(validated, candidate, basis)
             .map(ReportRef::Declaration),
         _ => unreachable!("intake outcome was checked"),
-    };
-    charge.release_port(reservation)?;
-    let report = result?;
-    check_report(view, &report, candidate, basis, charge)?;
+    }?;
+    check_report(view, &report, candidate, basis)?;
     Ok(CheckedConstructionComponent {
         intake,
         report,
@@ -463,8 +320,8 @@ fn expected_input<N: ConstructionNativeTypes>(
 fn expected_input_count<N: ConstructionNativeTypes>(view: &RequestView<'_, N>) -> Checked<usize> {
     funding(view)
         .and_then(|funding| funding.inputs)
-        .and_then(|inputs| inputs.len().checked_add(1))
-        .ok_or(ConstructionComponentNeed::UnrepresentableCharge(Dimension::WorkUnits).into())
+        .map(|inputs| inputs.len() + 1)
+        .ok_or_else(|| missing(ReportSubject::Inputs))
 }
 
 fn check_report<N: ConstructionReportTypes>(
@@ -472,86 +329,49 @@ fn check_report<N: ConstructionReportTypes>(
     report: &ReportRef<'_, N>,
     candidate: &N::Candidate,
     basis: &N::Basis,
-    charge: &mut ConstructionCharge,
 ) -> Checked<()> {
-    work(charge, 1)?;
     let body = report.body();
-    visit(charge, 1)?;
     let operation = match view {
         RequestView::Issuance(_) => ReportOperation::Issuance,
         RequestView::Movement(_) => ReportOperation::Movement,
         RequestView::Declaration(_) => ReportOperation::Declaration,
     };
-    visit(charge, 1)?;
     if body.operation != operation {
         return Err(inconsistent(ReportSubject::Operation));
     }
-    visit(charge, 1)?;
     let requested_context = context(view).ok_or_else(|| missing(ReportSubject::Context))?;
-    if !bounded_eq(
-        requested_context,
-        body.context,
-        N::context_equality_bound(),
-        ReportSubject::Context,
-        N::same_context,
-        charge,
-    )? {
+    if !bounded_eq(requested_context, body.context, N::same_context) {
         return Err(inconsistent(ReportSubject::Context));
     }
-    visit(charge, 2)?;
     let requested_funding = funding(view)
         .and_then(|value| value.association)
         .ok_or_else(|| missing(ReportSubject::Funding))?;
-    if !bounded_eq(
-        requested_funding,
-        body.funding,
-        N::funding_equality_bound(),
-        ReportSubject::Funding,
-        N::same_funding,
-        charge,
-    )? {
+    if !bounded_eq(requested_funding, body.funding, N::same_funding) {
         return Err(inconsistent(ReportSubject::Funding));
     }
-    check_placement(view, &body.placement, charge)?;
-    if !bounded_eq(
-        candidate,
-        body.candidate,
-        N::candidate_equality_bound(),
-        ReportSubject::Candidate,
-        N::same_candidate,
-        charge,
-    )? {
+    check_placement(view, &body.placement)?;
+    if !bounded_eq(candidate, body.candidate, N::same_candidate) {
         return Err(inconsistent(ReportSubject::Candidate));
     }
-    if !bounded_eq(
-        basis,
-        body.basis,
-        N::basis_equality_bound(),
-        ReportSubject::Basis,
-        N::same_basis,
-        charge,
-    )? {
+    if !bounded_eq(basis, body.basis, N::same_basis) {
         return Err(inconsistent(ReportSubject::Basis));
     }
-    check_inputs(view, body, charge)?;
-    let unit_position = check_outputs(view, body, report, charge)?;
-    check_declarations(view, body, charge)?;
-    check_carrier(view, report, unit_position, charge)?;
-    check_issuance_credits(view, body, report, charge)?;
-    check_amounts(view, body, charge)?;
+    check_inputs(view, body)?;
+    let unit_position = check_outputs(view, body, report)?;
+    check_declarations(view, body)?;
+    check_carrier(view, report, unit_position)?;
+    check_issuance_credits(view, body, report)?;
+    check_amounts(view, body)?;
     for row in body.inputs {
-        visit(charge, 2)?;
         let _ = (
             row.branch_evidence.is_some(),
             row.availability_evidence.is_some(),
         );
     }
     for row in body.issuance_credits {
-        visit(charge, 1)?;
         let _ = row.authorization.is_some();
     }
     for row in body.obligations {
-        visit(charge, 2)?;
         let _ = (row.kind, row.subject.is_some());
     }
     Ok(())
@@ -560,9 +380,7 @@ fn check_report<N: ConstructionReportTypes>(
 fn check_placement<N: ConstructionReportTypes>(
     view: &RequestView<'_, N>,
     actual: &ReportedPlacement<'_, N>,
-    charge: &mut ConstructionCharge,
 ) -> Checked<()> {
-    visit(charge, 1)?;
     match (view, actual) {
         (RequestView::Issuance(value), ReportedPlacement::OutsideLineage)
             if matches!(value.common.placement, Some(PlacementView::OutsideLineage)) =>
@@ -579,14 +397,7 @@ fn check_placement<N: ConstructionReportTypes>(
                 intent: Some(expected),
                 ..
             } = &value.placement
-                && bounded_eq(
-                    *expected,
-                    *actual,
-                    N::issuance_equality_bound(),
-                    ReportSubject::Placement,
-                    N::same_issuance,
-                    charge,
-                )?
+                && bounded_eq(*expected, *actual, N::same_issuance)
             {
                 return Ok(());
             }
@@ -608,26 +419,16 @@ fn check_placement<N: ConstructionReportTypes>(
                 destination: Some(target),
             } = &value.placement
             {
-                visit(charge, 32)?;
-                if !same_asset(*asset, *token, charge)? {
+                if !same_asset(*asset, *token) {
                     return Err(inconsistent(ReportSubject::Placement));
                 }
-                visit(charge, 32)?;
-                if !same_transaction(*issued, *issuance, charge)? {
+                if !same_transaction(*issued, *issuance) {
                     return Err(inconsistent(ReportSubject::Placement));
                 }
-                visit(charge, 40)?;
-                if !same_subject(*unit, *spend, charge)? {
+                if !same_subject(*unit, *spend) {
                     return Err(inconsistent(ReportSubject::Placement));
                 }
-                if bounded_eq(
-                    *target,
-                    *destination,
-                    N::spend_equality_bound(),
-                    ReportSubject::Placement,
-                    N::same_spend,
-                    charge,
-                )? {
+                if bounded_eq(*target, *destination, N::same_spend) {
                     return Ok(());
                 }
             }
@@ -640,31 +441,23 @@ fn check_placement<N: ConstructionReportTypes>(
 fn check_inputs<N: ConstructionReportTypes>(
     view: &RequestView<'_, N>,
     body: &ReportBody<'_, N>,
-    charge: &mut ConstructionCharge,
 ) -> Checked<()> {
-    work(charge, 1)?;
     let expected_count = expected_input_count(view)?;
     for (index, row) in body.inputs.iter().enumerate() {
-        visit(charge, 49)?;
         // A physical outpoint and a native row position may each occur only once (´constr:pccheck:associations´).
         for earlier in &body.inputs[..index] {
-            work(charge, 40)?;
             if row.subject == earlier.subject {
                 return Err(inconsistent(ReportSubject::Input(index)));
             }
-            work(charge, 8)?;
             if row.native_position == earlier.native_position {
                 return Err(inconsistent(ReportSubject::Input(index)));
             }
         }
         let mut matched = false;
         for expected_index in 0..expected_count {
-            work(charge, 1)?;
             let (subject, role) = expected_input(view, expected_index)
                 .ok_or_else(|| missing(ReportSubject::Input(expected_index)))?;
-            work(charge, 40)?;
             if row.subject == subject {
-                work(charge, 1)?;
                 if row.role != role {
                     return Err(inconsistent(ReportSubject::Input(index)));
                 }
@@ -677,14 +470,11 @@ fn check_inputs<N: ConstructionReportTypes>(
         }
     }
     for expected_index in 0..expected_count {
-        work(charge, 1)?;
         let (subject, role) =
             expected_input(view, expected_index).ok_or_else(|| missing(ReportSubject::Inputs))?;
         let mut found = false;
         for (index, row) in body.inputs.iter().enumerate() {
-            visit(charge, 41)?;
-            if same_subject(subject, row.subject, charge)? {
-                work(charge, 1)?;
+            if same_subject(subject, row.subject) {
                 if row.role != role {
                     return Err(inconsistent(ReportSubject::Input(index)));
                 }
@@ -726,28 +516,20 @@ fn check_outputs<N: ConstructionReportTypes>(
     view: &RequestView<'_, N>,
     body: &ReportBody<'_, N>,
     report: &ReportRef<'_, N>,
-    charge: &mut ConstructionCharge,
 ) -> Checked<u64> {
-    visit(charge, 32)?;
     let asset =
         claimed_unit_asset(view, report).ok_or_else(|| inconsistent(ReportSubject::Placement))?;
-    work(charge, 1)?;
     let requested_destination = destination(view).ok_or_else(|| missing(ReportSubject::Outputs))?;
-    work(charge, 1)?;
     let funding = funding(view).ok_or_else(|| missing(ReportSubject::Funding))?;
-    visit(charge, 32)?;
     let fee_asset = funding
         .fee_asset
         .ok_or_else(|| missing(ReportSubject::Fee))?;
-    work(charge, 1)?;
     let permitted_change = funding
         .change
         .ok_or_else(|| missing(ReportSubject::Outputs))?;
     let mut unit = None;
     for (index, row) in body.outputs.iter().enumerate() {
-        visit(charge, 8 + 1 + 32 + 2)?;
         for earlier in &body.outputs[..index] {
-            work(charge, 8)?;
             if row.position == earlier.position {
                 return Err(inconsistent(ReportSubject::Output(row.position)));
             }
@@ -759,42 +541,26 @@ fn check_outputs<N: ConstructionReportTypes>(
                 }
                 if !row.explicit_asset
                     || !row.explicit_value
-                    || !same_asset(row.asset, asset, charge)?
-                    || !one(charge, row.amount, ReportSubject::Output(row.position))?
+                    || !same_asset(row.asset, asset)
+                    || !one(row.amount, ReportSubject::Output(row.position))?
                 {
                     return Err(inconsistent(ReportSubject::Output(row.position)));
                 }
-                if !bounded_eq(
-                    requested_destination,
-                    *destination,
-                    N::spend_equality_bound(),
-                    ReportSubject::Output(row.position),
-                    N::same_spend,
-                    charge,
-                )? {
+                if !bounded_eq(requested_destination, *destination, N::same_spend) {
                     return Err(inconsistent(ReportSubject::Output(row.position)));
                 }
             }
             OutputRole::Change { destination } => {
                 let mut permitted = false;
                 for change in permitted_change {
-                    visit(charge, 1)?;
                     let Some(change_asset) = change.asset else {
                         continue;
                     };
-                    visit(charge, 32)?;
-                    if same_asset(row.asset, change_asset, charge)? {
+                    if same_asset(row.asset, change_asset) {
                         let Some(expected_destination) = change.destination else {
                             continue;
                         };
-                        if bounded_eq(
-                            expected_destination,
-                            *destination,
-                            N::spend_equality_bound(),
-                            ReportSubject::Output(row.position),
-                            N::same_spend,
-                            charge,
-                        )? {
+                        if bounded_eq(expected_destination, *destination, N::same_spend) {
                             permitted = true;
                             break;
                         }
@@ -805,7 +571,7 @@ fn check_outputs<N: ConstructionReportTypes>(
                 }
             }
             OutputRole::Fee => {
-                if !same_asset(row.asset, fee_asset, charge)? {
+                if !same_asset(row.asset, fee_asset) {
                     return Err(inconsistent(ReportSubject::Fee));
                 }
             }
@@ -837,22 +603,13 @@ fn requested_declaration<N: ConstructionNativeTypes>(
 fn check_declarations<N: ConstructionReportTypes>(
     view: &RequestView<'_, N>,
     body: &ReportBody<'_, N>,
-    charge: &mut ConstructionCharge,
 ) -> Checked<()> {
-    visit(charge, 1)?;
     let requested = requested_declaration(view);
-    if requested.is_some() {
-        visit(charge, 32 + 24)?;
-    }
     let mut output_position = None;
     let mut output_count = 0usize;
     for row in body.outputs {
-        visit(charge, 1)?;
         if matches!(row.role, OutputRole::Declaration) {
-            work(charge, 8)?;
-            output_count = output_count.checked_add(1).ok_or(
-                ConstructionComponentNeed::UnrepresentableCharge(Dimension::WorkUnits),
-            )?;
+            output_count += 1;
             output_position = Some(row.position);
         }
     }
@@ -867,17 +624,13 @@ fn check_declarations<N: ConstructionReportTypes>(
                 return Err(inconsistent(ReportSubject::Declarations));
             }
             let entry = &body.declarations.entries[0];
-            visit(charge, 32 + 24 + 8)?;
-            work(charge, 8)?;
-            if !same_word(&entry.word, &word, charge)?
-                || !same_version(entry.version, version, charge)?
+            if !same_word(&entry.word, &word)
+                || !same_version(entry.version, version)
                 || Some(entry.output_position) != output_position
             {
                 return Err(inconsistent(ReportSubject::Declaration(0)));
             }
-            for _ in entry.affected_paths {
-                visit(charge, 1)?;
-            }
+            for _ in entry.affected_paths {}
         }
     }
     Ok(())
@@ -887,10 +640,7 @@ fn check_issuance_section<N: ConstructionReportTypes>(
     view: &RequestView<'_, N>,
     carrier: &IssuanceSection<'_, N>,
     unit_position: u64,
-    charge: &mut ConstructionCharge,
 ) -> Checked<()> {
-    visit(charge, 1 + 40 + 32 + 32 + 2 + 1 + 32 + 8)?;
-    visit(charge, 40 + 32)?;
     let (issuing, contract) = match view {
         RequestView::Issuance(value) => (value.issuing, value.contract_field),
         RequestView::Declaration(value) => match &value.placement {
@@ -906,17 +656,16 @@ fn check_issuance_section<N: ConstructionReportTypes>(
     let issuing = issuing.ok_or_else(|| missing(ReportSubject::Issuance))?;
     let contract = contract.ok_or_else(|| missing(ReportSubject::Issuance))?;
     if !carrier.ordinary_input
-        || !same_subject(carrier.issuing, issuing, charge)?
-        || !same_word(&carrier.contract, contract, charge)?
-        || !same_word(&carrier.nonce, &[0; 32], charge)?
+        || !same_subject(carrier.issuing, issuing)
+        || !same_word(&carrier.contract, contract)
+        || !same_word(&carrier.nonce, &[0; 32])
         || !carrier.explicit_asset
         || !carrier.explicit_value
-        || !one(charge, carrier.issued_amount, ReportSubject::Issuance)?
+        || !one(carrier.issued_amount, ReportSubject::Issuance)?
         || !carrier.null_reissuance_token
     {
         return Err(inconsistent(ReportSubject::Issuance));
     }
-    work(charge, 8)?;
     if carrier.unit_position != unit_position {
         return Err(inconsistent(ReportSubject::Issuance));
     }
@@ -928,10 +677,7 @@ fn check_movement_section<N: ConstructionReportTypes>(
     body: &ReportBody<'_, N>,
     carrier: &MovementSection<'_, N>,
     unit_position: u64,
-    charge: &mut ConstructionCharge,
 ) -> Checked<()> {
-    visit(charge, 32 + 32 + 40 + 8)?;
-    visit(charge, 32 + 32 + 40)?;
     let (asset, issuance, consumed) = match view {
         RequestView::Movement(value) => (value.asset, value.issuance, value.unit),
         RequestView::Declaration(value) => match &value.placement {
@@ -948,31 +694,26 @@ fn check_movement_section<N: ConstructionReportTypes>(
     if !same_asset(
         carrier.asset,
         asset.ok_or_else(|| missing(ReportSubject::Movement))?,
-        charge,
-    )? || !same_transaction(
+    ) || !same_transaction(
         carrier.issuance,
         issuance.ok_or_else(|| missing(ReportSubject::Movement))?,
-        charge,
-    )? || !same_subject(
+    ) || !same_subject(
         carrier.consumed,
         consumed.ok_or_else(|| missing(ReportSubject::Movement))?,
-        charge,
-    )? {
+    ) {
         return Err(inconsistent(ReportSubject::Movement));
     }
-    work(charge, 8)?;
     if carrier.successor_position != unit_position {
         return Err(inconsistent(ReportSubject::Movement));
     }
     let mut matched_unit = false;
     for (index, row) in body.inputs.iter().enumerate() {
-        visit(charge, 40 + 1 + 32 + 2 + 1)?;
-        if same_subject(row.subject, carrier.consumed, charge)? {
+        if same_subject(row.subject, carrier.consumed) {
             if row.role != Role::Unit
                 || !row.explicit_asset
                 || !row.explicit_value
-                || !same_asset(row.asset, carrier.asset, charge)?
-                || !one(charge, row.amount, ReportSubject::Input(index))?
+                || !same_asset(row.asset, carrier.asset)
+                || !one(row.amount, ReportSubject::Input(index))?
             {
                 return Err(inconsistent(ReportSubject::Input(index)));
             }
@@ -990,21 +731,18 @@ fn check_carrier<N: ConstructionReportTypes>(
     view: &RequestView<'_, N>,
     report: &ReportRef<'_, N>,
     unit_position: u64,
-    charge: &mut ConstructionCharge,
 ) -> Checked<()> {
     match report {
-        ReportRef::Issuance(value) => {
-            check_issuance_section(view, &value.carrier, unit_position, charge)
-        }
+        ReportRef::Issuance(value) => check_issuance_section(view, &value.carrier, unit_position),
         ReportRef::Movement(value) => {
-            check_movement_section(view, &value.body, &value.carrier, unit_position, charge)
+            check_movement_section(view, &value.body, &value.carrier, unit_position)
         }
         ReportRef::Declaration(value) => match &value.carrier {
             DeclarationCarrier::AtIssuance(carrier) => {
-                check_issuance_section(view, carrier, unit_position, charge)
+                check_issuance_section(view, carrier, unit_position)
             }
             DeclarationCarrier::OnPath(carrier) => {
-                check_movement_section(view, &value.body, carrier, unit_position, charge)
+                check_movement_section(view, &value.body, carrier, unit_position)
             }
         },
     }
@@ -1035,32 +773,23 @@ fn check_issuance_credits<N: ConstructionReportTypes>(
     view: &RequestView<'_, N>,
     body: &ReportBody<'_, N>,
     report: &ReportRef<'_, N>,
-    charge: &mut ConstructionCharge,
 ) -> Checked<()> {
-    visit(charge, 1)?;
     let expected = requested_issuance_credit(view, report);
-    if expected.is_some() {
-        visit(charge, 40 + 32)?;
-    }
     let mut matched = false;
     for (index, row) in body.issuance_credits.iter().enumerate() {
-        visit(charge, 40 + 32 + 2 + 1)?;
         for earlier in &body.issuance_credits[..index] {
-            visit(charge, 40 + 32)?;
-            if same_subject(row.issuing, earlier.issuing, charge)?
-                && same_asset(row.asset, earlier.asset, charge)?
-            {
+            if same_subject(row.issuing, earlier.issuing) && same_asset(row.asset, earlier.asset) {
                 return Err(inconsistent(ReportSubject::IssuanceCredit(index)));
             }
         }
         if let Some((subject, asset)) = expected
-            && same_subject(row.issuing, subject, charge)?
+            && same_subject(row.issuing, subject)
         {
             if matched
-                || !same_asset(row.asset, asset, charge)?
+                || !same_asset(row.asset, asset)
                 || !row.explicit_asset
                 || !row.explicit_value
-                || !one(charge, row.amount, ReportSubject::IssuanceCredit(index))?
+                || !one(row.amount, ReportSubject::IssuanceCredit(index))?
             {
                 return Err(inconsistent(ReportSubject::IssuanceCredit(index)));
             }
@@ -1078,32 +807,30 @@ struct ReportAmounts<'a, N: ConstructionReportTypes> {
 }
 
 impl<'a, N: ConstructionReportTypes> AmountRows<'a> for ReportAmounts<'a, N> {
-    fn row_count(&self) -> Result<usize, ChargeFault> {
-        self.body
-            .inputs
-            .len()
-            .checked_add(self.body.issuance_credits.len())
-            .and_then(|n| n.checked_add(self.body.outputs.len()))
-            .ok_or(ChargeFault::UnrepresentableCharge(Dimension::WorkUnits))
+    fn row_count(&self) -> u128 {
+        self.body.inputs.len() as u128
+            + self.body.issuance_credits.len() as u128
+            + self.body.outputs.len() as u128
     }
-
-    fn row_at(&self, index: usize) -> AmountRow<'a> {
-        if let Some(row) = self.body.inputs.get(index) {
+    fn row_at(&self, index: u128) -> AmountRow<'a> {
+        if index < self.body.inputs.len() as u128 {
+            let row = &self.body.inputs[index as usize];
             return AmountRow {
                 asset: row.asset,
                 amount: row.amount.unwrap(),
                 credit: true,
             };
         }
-        let index = index - self.body.inputs.len();
-        if let Some(row) = self.body.issuance_credits.get(index) {
+        let index = index - self.body.inputs.len() as u128;
+        if index < self.body.issuance_credits.len() as u128 {
+            let row = &self.body.issuance_credits[index as usize];
             return AmountRow {
                 asset: row.asset,
                 amount: row.amount.unwrap(),
                 credit: true,
             };
         }
-        let row = &self.body.outputs[index - self.body.issuance_credits.len()];
+        let row = &self.body.outputs[(index - self.body.issuance_credits.len() as u128) as usize];
         AmountRow {
             asset: row.asset,
             amount: row.amount.unwrap(),
@@ -1129,43 +856,33 @@ impl<'a, N: ConstructionReportTypes> FeeRows<'a> for ReportAmounts<'a, N> {
 fn check_amounts<N: ConstructionReportTypes>(
     view: &RequestView<'_, N>,
     body: &ReportBody<'_, N>,
-    charge: &mut ConstructionCharge,
 ) -> Checked<()> {
     // Validate optional magnitudes before passing an infallible row projection to shared arithmetic (´constr:pccheck:balance´).
     for (index, row) in body.inputs.iter().enumerate() {
-        visit(charge, 1)?;
-        let amount = row
+        let _amount = row
             .amount
             .ok_or_else(|| missing(ReportSubject::Input(index)))?;
-        visit(charge, amount.as_bytes().len())?;
     }
     for (index, row) in body.issuance_credits.iter().enumerate() {
-        visit(charge, 1)?;
-        let amount = row
+        let _amount = row
             .amount
             .ok_or_else(|| missing(ReportSubject::IssuanceCredit(index)))?;
-        visit(charge, amount.as_bytes().len())?;
     }
     for row in body.outputs {
-        visit(charge, 1)?;
-        let amount = row
+        let _amount = row
             .amount
             .ok_or_else(|| missing(ReportSubject::Output(row.position)))?;
-        visit(charge, amount.as_bytes().len())?;
     }
     let rows = ReportAmounts { body };
-    work(charge, 1)?;
     let fee_ceiling = funding(view)
         .and_then(|value| value.maximum_fee)
         .ok_or_else(|| missing(ReportSubject::Fee))?;
-    visit(charge, fee_ceiling.as_bytes().len())?;
-    match fee_ordering(&rows, fee_ceiling, charge)? {
+    match fee_ordering(&rows, fee_ceiling) {
         Ordering::Greater => return Err(inconsistent(ReportSubject::Fee)),
         Ordering::Less | Ordering::Equal => {}
     }
-    match amounts::check_balance(&rows, charge) {
+    match amounts::check_balance(&rows) {
         Ok(()) => Ok(()),
-        Err(AmountFault::Charge(fault)) => Err(fault.into()),
         Err(AmountFault::InsufficientFunds(asset)) => {
             Err(ConstructionComponentNeed::InsufficientFunds(asset).into())
         }

@@ -7,22 +7,12 @@ use crate::predicates::AssumedFixtureBasis;
 use crate::state::GrossMagnitude;
 use elements_witness_types::{BlockHash, NativeAsset, TransactionId};
 
-fn ceilings() -> LocalCeilings {
-    LocalCeilings {
-        input_bytes: u64::MAX,
-        work_units: u64::MAX,
-        temporary_bytes: u64::MAX,
-        resident_bytes: u64::MAX,
-        output_bytes: u64::MAX,
-    }
-}
-
 fn basis() -> AssumedFixtureBasis<'static> {
     AssumedFixtureBasis::assume(BlockHash::from_bytes([7; 32]), &[])
 }
 
 fn gross(bytes: &[u8]) -> GrossMagnitude {
-    GrossMagnitude::new(bytes, &mut LocalBudget::new(ceilings())).unwrap()
+    GrossMagnitude::new(bytes)
 }
 
 fn token<'a>(asset: &'a NativeAsset, window: [u8; 32]) -> RecordRef<'a> {
@@ -63,15 +53,14 @@ fn gap<'a>(asset: &'a NativeAsset, handle: TransactionId, window: [u8; 32]) -> R
     }
 }
 
-fn outcome<B>(request: &FinalRecordsRequest<'_, B>) -> (FinalRecordsOutcome, Vec<u8>, LocalUsage) {
+fn outcome<B>(request: &FinalRecordsRequest<'_, B>) -> (FinalRecordsOutcome, Vec<u8>) {
     let mut destination = vec![0x5a; 4096];
-    let answer = write_final_records(request, &mut destination, ceilings());
+    let answer = write_final_records(request, &mut destination);
     assert!(std::ptr::eq(answer.basis(), request.basis));
     if !matches!(answer.outcome(), FinalRecordsOutcome::Framed { .. }) {
         assert!(destination.iter().all(|byte| *byte == 0x5a));
-        assert_eq!(answer.usage().temporary_bytes, 0);
     }
-    (answer.outcome(), destination, answer.usage())
+    (answer.outcome(), destination)
 }
 
 fn request<'a, B>(
@@ -131,7 +120,7 @@ fn final_record_delta() {
             final_value: present_gap,
         },
     ];
-    let (result, bytes, _) = outcome(&request(&fixture, &unchanged, &[], &[]));
+    let (result, bytes) = outcome(&request(&fixture, &unchanged, &[], &[]));
     assert_eq!(
         result,
         FinalRecordsOutcome::Framed {
@@ -145,7 +134,7 @@ fn final_record_delta() {
         predecessor: PriorRecord::Present(reverted_gross),
         final_value: gross_row,
     }];
-    let (reverted, _, _) = outcome(&request(&fixture, &reverted_changes, &[], &[]));
+    let (reverted, _) = outcome(&request(&fixture, &reverted_changes, &[], &[]));
     assert_eq!(reverted, result);
 
     for predecessor in [PriorRecord::Absent, PriorRecord::Present(tombstone)] {
@@ -153,7 +142,7 @@ fn final_record_delta() {
             predecessor,
             final_value: tombstone,
         }];
-        let (result, bytes, _) = outcome(&request(&fixture, &changes, &[], &[]));
+        let (result, bytes) = outcome(&request(&fixture, &changes, &[], &[]));
         assert_eq!(
             result,
             FinalRecordsOutcome::Framed {
@@ -167,7 +156,7 @@ fn final_record_delta() {
         predecessor: PriorRecord::Present(present_gap),
         final_value: tombstone,
     }];
-    let (result, bytes, _) = outcome(&request(&fixture, &changes, &[], &[]));
+    let (result, bytes) = outcome(&request(&fixture, &changes, &[], &[]));
     assert_eq!(
         result,
         FinalRecordsOutcome::Framed {
@@ -188,7 +177,7 @@ fn final_record_delta() {
         predecessor: PriorRecord::Absent,
         final_value: gross_row,
     }];
-    let (result, bytes, _) = outcome(&request(&fixture, &changes, &[], &[]));
+    let (result, bytes) = outcome(&request(&fixture, &changes, &[], &[]));
     assert_eq!(
         result,
         FinalRecordsOutcome::Framed {
@@ -210,7 +199,7 @@ fn final_record_delta() {
             predecessor: PriorRecord::Missing,
             final_value,
         }];
-        let (result, bytes, _) = outcome(&request(&fixture, &changes, &[], &[]));
+        let (result, bytes) = outcome(&request(&fixture, &changes, &[], &[]));
         assert_eq!(
             result,
             FinalRecordsOutcome::Need {
@@ -230,7 +219,7 @@ fn final_record_delta() {
             final_value: present_gap,
         },
     ];
-    let (result, _, _) = outcome(&request(&fixture, &missing_before_closure, &[], &[]));
+    let (result, _) = outcome(&request(&fixture, &missing_before_closure, &[], &[]));
     assert_eq!(
         result,
         FinalRecordsOutcome::Need {
@@ -285,7 +274,7 @@ fn final_record_associations() {
             established_length: 3,
         },
     ];
-    let (result, bytes, _) = outcome(&request(&fixture, &changes, &catalogue, &[]));
+    let (result, bytes) = outcome(&request(&fixture, &changes, &catalogue, &[]));
     assert_eq!(
         result,
         FinalRecordsOutcome::Framed {
@@ -317,7 +306,7 @@ fn final_record_associations() {
         required_windows: &roots,
         required_key_sets: &[],
     }];
-    let (result, bytes, _) = outcome(&request(&fixture, &[], &catalogue, &publications));
+    let (result, bytes) = outcome(&request(&fixture, &[], &catalogue, &publications));
     assert_eq!(
         result,
         FinalRecordsOutcome::Framed {
@@ -336,7 +325,7 @@ fn final_record_associations() {
         required_windows: &[],
         required_key_sets: &direct_names,
     }];
-    let (result, bytes, _) = outcome(&request(
+    let (result, bytes) = outcome(&request(
         &fixture,
         &[],
         &[catalogue[4]],
@@ -356,7 +345,7 @@ fn final_record_associations() {
 
     let absent_window = [catalogue[1], catalogue[2]];
     let gap_only = [changes[1]];
-    let (result, bytes, _) = outcome(&request(&fixture, &gap_only, &absent_window, &[]));
+    let (result, bytes) = outcome(&request(&fixture, &gap_only, &absent_window, &[]));
     assert_eq!(
         result,
         FinalRecordsOutcome::Need {
@@ -365,7 +354,7 @@ fn final_record_associations() {
         }
     );
     assert!(bytes.iter().all(|byte| *byte == 0x5a));
-    let (result, bytes, _) = outcome(&request(&fixture, &changes, &absent_window, &[]));
+    let (result, bytes) = outcome(&request(&fixture, &changes, &absent_window, &[]));
     assert_eq!(
         result,
         FinalRecordsOutcome::Need {
@@ -375,7 +364,7 @@ fn final_record_associations() {
     );
     assert!(bytes.iter().all(|byte| *byte == 0x5a));
     let absent_set = [catalogue[0], catalogue[1]];
-    let (result, bytes, _) = outcome(&request(&fixture, &changes, &absent_set, &[]));
+    let (result, bytes) = outcome(&request(&fixture, &changes, &absent_set, &[]));
     assert_eq!(
         result,
         FinalRecordsOutcome::Need {
@@ -412,8 +401,8 @@ fn final_record_order() {
         },
     ];
     let reversed = [changes[1], changes[0]];
-    let (left, left_bytes, _) = outcome(&request(&fixture, &changes, &[], &[]));
-    let (right, right_bytes, _) = outcome(&request(&fixture, &reversed, &[], &[]));
+    let (left, left_bytes) = outcome(&request(&fixture, &changes, &[], &[]));
+    let (right, right_bytes) = outcome(&request(&fixture, &reversed, &[], &[]));
     assert_eq!(
         left,
         FinalRecordsOutcome::Framed {
@@ -458,8 +447,8 @@ fn final_record_order() {
     };
     let publications = [p10, p2];
     let swapped = [p2, p10];
-    let (left, left_bytes, _) = outcome(&request(&fixture, &[], &[], &publications));
-    let (right, right_bytes, _) = outcome(&request(&fixture, &[], &[], &swapped));
+    let (left, left_bytes) = outcome(&request(&fixture, &[], &[], &publications));
+    let (right, right_bytes) = outcome(&request(&fixture, &[], &[], &swapped));
     assert_eq!(
         left,
         FinalRecordsOutcome::Framed {
@@ -497,8 +486,8 @@ fn final_record_order() {
         required_windows: &reversed_roots,
         ..p2
     }];
-    let (left, left_bytes, _) = outcome(&request(&fixture, &[], &catalogue, &with_roots));
-    let (right, right_bytes, _) = outcome(&request(
+    let (left, left_bytes) = outcome(&request(&fixture, &[], &catalogue, &with_roots));
+    let (right, right_bytes) = outcome(&request(
         &fixture,
         &[],
         &reversed_catalogue,
@@ -534,7 +523,7 @@ fn final_record_failure() {
         predecessor: PriorRecord::Present(other_row),
         final_value: row,
     }];
-    let (result, bytes, _) = outcome(&request(&fixture, &wrong, &[], &[]));
+    let (result, bytes) = outcome(&request(&fixture, &wrong, &[], &[]));
     assert_eq!(
         result,
         refused(
@@ -545,7 +534,7 @@ fn final_record_failure() {
     assert!(bytes.iter().all(|byte| *byte == 0x5a));
 
     let duplicate = [change, change];
-    let (result, _, _) = outcome(&request(&fixture, &duplicate, &[], &[]));
+    let (result, _) = outcome(&request(&fixture, &duplicate, &[], &[]));
     assert_eq!(
         result,
         refused(
@@ -559,7 +548,7 @@ fn final_record_failure() {
         established_length: 1,
     };
     let duplicate_catalogue = [catalogue_row, catalogue_row];
-    let (result, _, _) = outcome(&request(&fixture, &[], &duplicate_catalogue, &[]));
+    let (result, _) = outcome(&request(&fixture, &[], &duplicate_catalogue, &[]));
     assert_eq!(
         result,
         refused(
@@ -581,7 +570,7 @@ fn final_record_failure() {
         required_key_sets: &[],
     };
     let duplicate_publication = [pub_row, pub_row];
-    let (result, _, _) = outcome(&request(&fixture, &[], &[], &duplicate_publication));
+    let (result, _) = outcome(&request(&fixture, &[], &[], &duplicate_publication));
     assert_eq!(
         result,
         refused(
@@ -597,7 +586,7 @@ fn final_record_failure() {
             names: &wrong_names,
         },
     }];
-    let (result, _, _) = outcome(&request(&fixture, &wrong_role, &[], &[]));
+    let (result, _) = outcome(&request(&fixture, &wrong_role, &[], &[]));
     assert_eq!(
         result,
         refused(
@@ -606,7 +595,7 @@ fn final_record_failure() {
         )
     );
     let bad_catalogue = [row];
-    let (result, _, _) = outcome(&request(&fixture, &[], &bad_catalogue, &[]));
+    let (result, _) = outcome(&request(&fixture, &[], &bad_catalogue, &[]));
     assert_eq!(
         result,
         refused(
@@ -619,7 +608,7 @@ fn final_record_failure() {
         required_windows: &[],
         required_key_sets: &[],
     }];
-    let (result, _, _) = outcome(&request(&fixture, &[], &[], &bad_publication));
+    let (result, _) = outcome(&request(&fixture, &[], &[], &bad_publication));
     assert_eq!(
         result,
         refused(
@@ -640,7 +629,7 @@ fn final_record_failure() {
             final_value: zero_row,
         },
     ];
-    let (result, bytes, _) = outcome(&request(&fixture, &malformed_last, &[], &[]));
+    let (result, bytes) = outcome(&request(&fixture, &malformed_last, &[], &[]));
     assert_eq!(
         result,
         refused(
@@ -654,7 +643,7 @@ fn final_record_failure() {
         identity: &[5; 32],
         names: &bad_names,
     }];
-    let (result, _, _) = outcome(&request(&fixture, &[], &malformed_window, &[]));
+    let (result, _) = outcome(&request(&fixture, &[], &malformed_window, &[]));
     assert_eq!(
         result,
         refused(
@@ -667,7 +656,7 @@ fn final_record_failure() {
         name: &short_name,
         established_length: 1,
     }];
-    let (result, _, _) = outcome(&request(&fixture, &[], &malformed_keyset, &[]));
+    let (result, _) = outcome(&request(&fixture, &[], &malformed_keyset, &[]));
     assert_eq!(
         result,
         refused(
@@ -688,7 +677,7 @@ fn final_record_failure() {
         required_windows: &[],
         required_key_sets: &[],
     }];
-    let (result, _, _) = outcome(&request(&fixture, &[], &[], &malformed_publication));
+    let (result, _) = outcome(&request(&fixture, &[], &[], &malformed_publication));
     assert_eq!(
         result,
         refused(
@@ -704,7 +693,7 @@ fn final_record_failure() {
         predecessor: PriorRecord::Present(invalid_token),
         final_value: token(&asset, [3; 32]),
     }];
-    let (result, _, _) = outcome(&request(&fixture, &bad_predecessor, &[], &[]));
+    let (result, _) = outcome(&request(&fixture, &bad_predecessor, &[], &[]));
     assert_eq!(
         result,
         refused(
@@ -716,7 +705,7 @@ fn final_record_failure() {
         predecessor: PriorRecord::Absent,
         final_value: invalid_token,
     }];
-    let (result, _, _) = outcome(&request(&fixture, &bad_token, &[], &[]));
+    let (result, _) = outcome(&request(&fixture, &bad_token, &[], &[]));
     assert_eq!(
         result,
         refused(
@@ -732,7 +721,7 @@ fn final_record_failure() {
         predecessor: PriorRecord::Absent,
         final_value: one_gap,
     }];
-    let (result, _, _) = outcome(&request(&fixture, &bad_token, &[], &[]));
+    let (result, _) = outcome(&request(&fixture, &bad_token, &[], &[]));
     assert_eq!(
         result,
         refused(
@@ -742,55 +731,41 @@ fn final_record_failure() {
     );
 
     let request = request(&fixture, &changes, &[], &[]);
-    let mut short = [0x5a; 58];
-    let answer = write_final_records(&request, &mut short, ceilings());
+    for (before, reservation) in [(vec![0x5a; 60], 0), (vec![0x5a; 58], 1)] {
+        let mut unchanged = before.clone();
+        crate::storage::fail_after(Some(reservation));
+        let failure = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _ = write_final_records(&request, &mut unchanged);
+        }));
+        crate::storage::fail_after(None);
+        assert_eq!(
+            failure.err().unwrap().downcast_ref::<&str>(),
+            Some(&"unable to allocate more memory")
+        );
+        assert_eq!(unchanged, before);
+    }
+    let overflow = std::panic::catch_unwind(|| {
+        crate::storage::reserve_exact(&mut Vec::<u64>::new(), usize::MAX);
+    });
     assert_eq!(
-        answer.outcome(),
-        FinalRecordsOutcome::Unable(FinalRecordsUnable::OutputCapacity { required: 59 })
+        overflow.unwrap_err().downcast_ref::<&str>(),
+        Some(&"unable to allocate more memory")
     );
-    assert_eq!(short, [0x5a; 58]);
-    assert_eq!(answer.usage().temporary_bytes, 0);
-
-    let (success, _, usage) = outcome(&request);
-    assert!(matches!(success, FinalRecordsOutcome::Framed { .. }));
-    for (dimension, tighten) in [
-        (
-            Dimension::InputBytes,
-            LocalCeilings {
-                input_bytes: usage.input_bytes - 1,
-                ..ceilings()
-            },
-        ),
-        (
-            Dimension::WorkUnits,
-            LocalCeilings {
-                work_units: usage.work_units - 1,
-                ..ceilings()
-            },
-        ),
-        (
-            Dimension::TemporaryBytes,
-            LocalCeilings {
-                temporary_bytes: usage.temporary_high_water - 1,
-                ..ceilings()
-            },
-        ),
-        (
-            Dimension::OutputBytes,
-            LocalCeilings {
-                output_bytes: usage.output_bytes - 1,
-                ..ceilings()
-            },
-        ),
-    ] {
-        let mut destination = [0x5a; 128];
-        let answer = write_final_records(&request, &mut destination, tighten);
+    for initial in [Vec::new(), vec![0x5a; 58], vec![0x5a; 59], vec![0x5a; 60]] {
+        let old_len = initial.len();
+        let mut destination = initial;
+        let answer = write_final_records(&request, &mut destination);
         assert_eq!(
             answer.outcome(),
-            FinalRecordsOutcome::Unable(FinalRecordsUnable::Exhausted(dimension))
+            FinalRecordsOutcome::Framed {
+                count: 1,
+                written: 59
+            }
         );
-        assert_eq!(destination, [0x5a; 128]);
-        assert_eq!(answer.usage().temporary_bytes, 0);
+        assert_eq!(destination.len(), old_len.max(59));
+        if old_len > 59 {
+            assert_eq!(destination[59], 0x5a);
+        }
     }
 }
 
@@ -801,7 +776,7 @@ fn final_record_grounds() {
     let fixture = basis();
     let other = basis();
     let request = request(&fixture, &[], &[], &[]);
-    let (result, _, _) = outcome(&request);
+    let (result, _) = outcome(&request);
     assert_eq!(
         result,
         FinalRecordsOutcome::Framed {
@@ -809,7 +784,7 @@ fn final_record_grounds() {
             written: 0
         }
     );
-    let answer = answer(&fixture, LocalUsage::default(), result);
+    let answer = answer(&fixture, result);
     assert!(same_basis(&answer, &fixture));
     assert!(!same_basis(&answer, &other));
     let key = records::key(RecordRef::KeySet {

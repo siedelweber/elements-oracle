@@ -24,31 +24,18 @@ pub trait LineageNativeTypes: WarrantNativeTypes {
     type IssuanceSubject;
     type ProducerAdmission;
 
-    fn context_equality_bound() -> Option<usize>;
     fn same_context(a: &Self::Context, b: &Self::Context) -> bool;
-    fn placement_equality_bound() -> Option<usize>;
     fn same_placement(a: &Self::Placement, b: &Self::Placement) -> bool;
-    fn funding_equality_bound() -> Option<usize>;
     fn same_funding(a: &Self::Funding, b: &Self::Funding) -> bool;
-    fn input_equality_bound() -> Option<usize>;
     fn same_input(a: &Self::Input, b: &Self::Input) -> bool;
-    fn destination_equality_bound() -> Option<usize>;
     fn same_destination(a: &Self::Destination, b: &Self::Destination) -> bool;
-    fn candidate_equality_bound() -> Option<usize>;
     fn same_candidate(a: &Self::Candidate, b: &Self::Candidate) -> bool;
-    fn basis_equality_bound() -> Option<usize>;
     fn same_basis(a: &Self::Basis, b: &Self::Basis) -> bool;
-    fn branch_equality_bound() -> Option<usize>;
     fn same_branch(a: &Self::BranchEvidence, b: &Self::BranchEvidence) -> bool;
-    fn availability_equality_bound() -> Option<usize>;
     fn same_availability(a: &Self::Availability, b: &Self::Availability) -> bool;
-    fn birth_equality_bound() -> Option<usize>;
     fn same_birth(a: &Self::BirthSubject, b: &Self::BirthSubject) -> bool;
-    fn spend_intent_equality_bound() -> Option<usize>;
     fn same_spend_intent(a: &Self::SpendIntent, b: &Self::SpendIntent) -> bool;
-    fn binding_equality_bound() -> Option<usize>;
     fn same_binding(a: &Self::Binding, b: &Self::Binding) -> bool;
-    fn issuance_subject_equality_bound() -> Option<usize>;
     fn same_issuance_subject(a: &Self::IssuanceSubject, b: &Self::IssuanceSubject) -> bool;
 }
 

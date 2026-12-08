@@ -6,7 +6,6 @@ use elements_witness_types::NativeAsset;
 
 use super::checking::ComponentNeed;
 use super::values::{SuppliedBurnView, UnsignedMagnitude};
-pub use crate::accounting::ConstructionCallCharge as PortCallCharge;
 
 pub trait BurnNativeTypes: Sized {
     type Context;
@@ -23,23 +22,14 @@ pub trait BurnNativeTypes: Sized {
     type IssuanceSubject;
     type Admission;
 
-    fn context_equality_bound() -> Option<usize>;
     fn same_context(left: &Self::Context, right: &Self::Context) -> bool;
-    fn placement_equality_bound() -> Option<usize>;
     fn same_placement(left: &Self::Placement, right: &Self::Placement) -> bool;
-    fn funding_equality_bound() -> Option<usize>;
     fn same_funding(left: &Self::Funding, right: &Self::Funding) -> bool;
-    fn input_equality_bound() -> Option<usize>;
     fn same_input(left: &Self::Input, right: &Self::Input) -> bool;
-    fn input_role_equality_bound() -> Option<usize>;
     fn same_input_role(left: &Self::InputRole, right: &Self::InputRole) -> bool;
-    fn destination_equality_bound() -> Option<usize>;
     fn same_destination(left: &Self::Destination, right: &Self::Destination) -> bool;
-    fn candidate_equality_bound() -> Option<usize>;
     fn same_candidate(left: &Self::Candidate, right: &Self::Candidate) -> bool;
-    fn basis_equality_bound() -> Option<usize>;
     fn same_basis(left: &Self::Basis, right: &Self::Basis) -> bool;
-    fn issuance_subject_equality_bound() -> Option<usize>;
     fn same_issuance_subject(left: &Self::IssuanceSubject, right: &Self::IssuanceSubject) -> bool;
 }
 
@@ -92,8 +82,6 @@ pub struct BurnReport<'a, N: BurnNativeTypes> {
 }
 
 pub trait BurnProducerPort: BurnNativeTypes {
-    fn call_charge() -> Option<PortCallCharge>;
-
     fn report<'r>(
         &'r mut self,
         view: &SuppliedBurnView<'_, Self>,

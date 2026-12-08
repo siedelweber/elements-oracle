@@ -1,7 +1,7 @@
 //! Borrowed construction reports and privately grounded answers (´schema:pcvalues:reports´) (´def:pcvalues:answer´).
 
 use core::marker::PhantomData;
-use elements_oracle::border::{Dimension, FamilyVersion, LocalUsage};
+use elements_oracle::border::FamilyVersion;
 use elements_witness_types::{NativeAsset, OutputSubject, TransactionId};
 
 use crate::amounts::UnsignedMagnitude;
@@ -22,17 +22,11 @@ pub trait ConstructionReportTypes: ConstructionNativeTypes + Sized {
     type LocatorAssociation;
     type Admission;
 
-    fn context_equality_bound() -> Option<usize>;
     fn same_context(left: &Self::RequestedContext, right: &Self::RequestedContext) -> bool;
-    fn funding_equality_bound() -> Option<usize>;
     fn same_funding(left: &Self::FundingAssociation, right: &Self::FundingAssociation) -> bool;
-    fn spend_equality_bound() -> Option<usize>;
     fn same_spend(left: &Self::NativeSpendIntent, right: &Self::NativeSpendIntent) -> bool;
-    fn issuance_equality_bound() -> Option<usize>;
     fn same_issuance(left: &Self::IssuanceIntent, right: &Self::IssuanceIntent) -> bool;
-    fn candidate_equality_bound() -> Option<usize>;
     fn same_candidate(left: &Self::Candidate, right: &Self::Candidate) -> bool;
-    fn basis_equality_bound() -> Option<usize>;
     fn same_basis(left: &Self::Basis, right: &Self::Basis) -> bool;
 }
 
@@ -251,9 +245,6 @@ pub enum ConstructionComponentNeed {
     MissingEvidence(ReportSubject),
     CarrierNotAdmitted(CarrierSubject),
     InsufficientFunds(NativeAsset),
-    UnavailableChargeBound(ReportSubject),
-    ExhaustedDimension(Dimension),
-    UnrepresentableCharge(Dimension),
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -441,17 +432,12 @@ pub enum ConstructionComponentOutcome<'v, 'r, N: ConstructionReportTypes> {
 
 pub struct ConstructionComponentAnswer<'v, 'r, N: ConstructionReportTypes> {
     pub(super) view: RequestView<'v, N>,
-    pub(super) usage: LocalUsage,
     pub(super) outcome: ConstructionComponentOutcome<'v, 'r, N>,
 }
 
 impl<'v, 'r, N: ConstructionReportTypes> ConstructionComponentAnswer<'v, 'r, N> {
     pub fn view(&self) -> &RequestView<'v, N> {
         &self.view
-    }
-
-    pub const fn usage(&self) -> LocalUsage {
-        self.usage
     }
 
     pub fn outcome(&self) -> &ConstructionComponentOutcome<'v, 'r, N> {

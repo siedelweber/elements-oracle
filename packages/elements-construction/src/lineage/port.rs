@@ -4,7 +4,6 @@ use core::marker::PhantomData;
 use elements_oracle::border::RealizationVerifier;
 use elements_witness_types::NativeAsset;
 
-use crate::accounting::ConstructionCallCharge;
 use crate::amounts::UnsignedMagnitude;
 
 use super::checking::{LineageNeed, ValidatedLineageIntent};
@@ -83,8 +82,6 @@ pub struct LineageReport<'a, N: LineageNativeTypes> {
 }
 
 pub trait LineageProducerPort: LineageNativeTypes + RealizationVerifier {
-    fn producer_call_charge() -> Option<ConstructionCallCharge>;
-
     fn report<'r>(
         &'r mut self,
         view: &ValidatedLineageIntent<'_, '_, Self>,

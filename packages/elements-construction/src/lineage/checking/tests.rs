@@ -9,8 +9,7 @@ use crate::lineage::{
 use elements_oracle::border::{
     ClaimBasis, CovenantSubject, CoverageRow, EnvelopeCoverage, Premise, PremisePolicy,
     RealizationAccount, RealizationIdentity, RealizationVerifier, RelianceSubject,
-    VerificationReport, VerifierAssociation, VerifierCallCharge, WarrantNativeTypes, WarrantNeed,
-    WarrantRequest,
+    VerificationReport, VerifierAssociation, WarrantNativeTypes, WarrantNeed, WarrantRequest,
 };
 
 struct Role<const F: u8, const R: u8>(u8);
@@ -18,8 +17,6 @@ struct Role<const F: u8, const R: u8>(u8);
 struct Carry(u8);
 
 thread_local! {
-    static SOURCE_BOUND_AVAILABLE: Cell<bool> = const { Cell::new(true) };
-    static PRODUCER_BOUND_AVAILABLE: Cell<bool> = const { Cell::new(true) };
     static CONTEXT_CALLS: Cell<usize> = const { Cell::new(0) };
     static SPEND_CALLS: Cell<usize> = const { Cell::new(0) };
     static SOURCE_CALLS: Cell<usize> = const { Cell::new(0) };
@@ -43,25 +40,6 @@ fn hash(n: u8) -> BlockHash {
 fn mag(bytes: &'static [u8]) -> UnsignedMagnitude<'static> {
     UnsignedMagnitude::from_bytes(bytes)
 }
-fn limits() -> elements_oracle::border::LocalCeilings {
-    elements_oracle::border::LocalCeilings {
-        input_bytes: 1_000_000,
-        work_units: 1_000_000,
-        temporary_bytes: 1_000_000,
-        resident_bytes: 1_000_000,
-        output_bytes: 1_000_000,
-    }
-}
-fn child_limits() -> elements_oracle::border::LocalCeilings {
-    elements_oracle::border::LocalCeilings {
-        input_bytes: 10_000,
-        work_units: 10_000,
-        temporary_bytes: 10_000,
-        resident_bytes: 10_000,
-        output_bytes: 10_000,
-    }
-}
-
 struct Adapter<const F: u8, const B: bool> {
     report: Option<&'static LineageReport<'static, Self>>,
     report_need: Option<LineageNeed>,
@@ -88,33 +66,18 @@ impl<const F: u8, const B: bool> WarrantNativeTypes for Adapter<F, B> {
     type AssumptionSubject = Carry;
     type PolicyAdmission = Carry;
     type VerifierAdmission = Carry;
-    fn source_equality_work_bound() -> Option<usize> {
-        SOURCE_BOUND_AVAILABLE.with(|available| available.get().then_some(1))
-    }
     fn same_source(a: &Self::SourceIdentity, b: &Self::SourceIdentity) -> bool {
         SOURCE_CALLS.with(|calls| calls.set(calls.get() + 1));
         same(a, b)
     }
-    fn native_rules_equality_work_bound() -> Option<usize> {
-        Some(1)
-    }
     fn same_native_rules(a: &Self::NativeRulesIdentity, b: &Self::NativeRulesIdentity) -> bool {
         same(a, b)
-    }
-    fn recipe_equality_work_bound() -> Option<usize> {
-        Some(1)
     }
     fn same_recipe(a: &Self::RecipeIdentity, b: &Self::RecipeIdentity) -> bool {
         same(a, b)
     }
-    fn program_equality_work_bound() -> Option<usize> {
-        Some(1)
-    }
     fn same_program(a: &Self::ProgramIdentity, b: &Self::ProgramIdentity) -> bool {
         same(a, b)
-    }
-    fn configuration_equality_work_bound() -> Option<usize> {
-        Some(1)
     }
     fn same_configuration(
         a: &Self::ConfigurationIdentity,
@@ -122,26 +85,14 @@ impl<const F: u8, const B: bool> WarrantNativeTypes for Adapter<F, B> {
     ) -> bool {
         same(a, b)
     }
-    fn constants_equality_work_bound() -> Option<usize> {
-        Some(1)
-    }
     fn same_constants(a: &Self::Constants, b: &Self::Constants) -> bool {
         same(a, b)
-    }
-    fn rule_domain_equality_work_bound() -> Option<usize> {
-        Some(1)
     }
     fn same_rule_domain(a: &Self::RuleDomain, b: &Self::RuleDomain) -> bool {
         same(a, b)
     }
-    fn form_equality_work_bound() -> Option<usize> {
-        Some(1)
-    }
     fn same_form(a: &Self::Form, b: &Self::Form) -> bool {
         same(a, b)
-    }
-    fn constructor_bounds_equality_work_bound() -> Option<usize> {
-        Some(1)
     }
     fn same_constructor_bounds(a: &Self::ConstructorBounds, b: &Self::ConstructorBounds) -> bool {
         same(a, b)
@@ -166,82 +117,43 @@ impl<const F: u8, const B: bool> LineageNativeTypes for Adapter<F, B> {
     type Binding = Role<F, 31>;
     type IssuanceSubject = Role<F, 32>;
     type ProducerAdmission = Carry;
-    fn context_equality_bound() -> Option<usize> {
-        B.then_some(1)
-    }
     fn same_context(a: &Self::Context, b: &Self::Context) -> bool {
         CONTEXT_CALLS.with(|calls| calls.set(calls.get() + 1));
         same(a, b)
     }
-    fn placement_equality_bound() -> Option<usize> {
-        Some(1)
-    }
     fn same_placement(a: &Self::Placement, b: &Self::Placement) -> bool {
         same(a, b)
-    }
-    fn funding_equality_bound() -> Option<usize> {
-        Some(1)
     }
     fn same_funding(a: &Self::Funding, b: &Self::Funding) -> bool {
         same(a, b)
     }
-    fn input_equality_bound() -> Option<usize> {
-        Some(1)
-    }
     fn same_input(a: &Self::Input, b: &Self::Input) -> bool {
         same(a, b)
-    }
-    fn destination_equality_bound() -> Option<usize> {
-        Some(1)
     }
     fn same_destination(a: &Self::Destination, b: &Self::Destination) -> bool {
         same(a, b)
     }
-    fn candidate_equality_bound() -> Option<usize> {
-        Some(1)
-    }
     fn same_candidate(a: &Self::Candidate, b: &Self::Candidate) -> bool {
         same(a, b)
-    }
-    fn basis_equality_bound() -> Option<usize> {
-        Some(1)
     }
     fn same_basis(a: &Self::Basis, b: &Self::Basis) -> bool {
         same(a, b)
     }
-    fn branch_equality_bound() -> Option<usize> {
-        Some(1)
-    }
     fn same_branch(a: &Self::BranchEvidence, b: &Self::BranchEvidence) -> bool {
         same(a, b)
-    }
-    fn availability_equality_bound() -> Option<usize> {
-        Some(1)
     }
     fn same_availability(a: &Self::Availability, b: &Self::Availability) -> bool {
         same(a, b)
     }
-    fn birth_equality_bound() -> Option<usize> {
-        Some(1)
-    }
     fn same_birth(a: &Self::BirthSubject, b: &Self::BirthSubject) -> bool {
         same(a, b)
-    }
-    fn spend_intent_equality_bound() -> Option<usize> {
-        Some(1)
     }
     fn same_spend_intent(a: &Self::SpendIntent, b: &Self::SpendIntent) -> bool {
         SPEND_CALLS.with(|calls| calls.set(calls.get() + 1));
         same(a, b)
     }
-    fn binding_equality_bound() -> Option<usize> {
-        Some(1)
-    }
     fn same_binding(a: &Self::Binding, b: &Self::Binding) -> bool {
         same(a, b)
-    }
-    fn issuance_subject_equality_bound() -> Option<usize> {
-        Some(1)
     }
     fn same_issuance_subject(a: &Self::IssuanceSubject, b: &Self::IssuanceSubject) -> bool {
         same(a, b)
@@ -249,9 +161,6 @@ impl<const F: u8, const B: bool> LineageNativeTypes for Adapter<F, B> {
 }
 
 impl<const F: u8, const B: bool> RealizationVerifier for Adapter<F, B> {
-    fn call_charge() -> Option<VerifierCallCharge> {
-        panic!("verifier call charge is unavailable")
-    }
     fn open<'r>(
         &'r mut self,
         _: &'r elements_oracle::border::EvidenceItem<'r, Self>,
@@ -263,19 +172,6 @@ impl<const F: u8, const B: bool> RealizationVerifier for Adapter<F, B> {
 }
 
 impl<const F: u8, const B: bool> LineageProducerPort for Adapter<F, B> {
-    fn producer_call_charge() -> Option<crate::accounting::ConstructionCallCharge> {
-        PRODUCER_BOUND_AVAILABLE.with(|available| {
-            available
-                .get()
-                .then_some(crate::accounting::ConstructionCallCharge {
-                    input_bytes: 0,
-                    work_units: 1,
-                    temporary_bytes: 0,
-                    resident_bytes: 0,
-                    output_bytes: 0,
-                })
-        })
-    }
     fn report<'r>(
         &'r mut self,
         _: &ValidatedLineageIntent<'_, '_, Self>,
@@ -285,7 +181,7 @@ impl<const F: u8, const B: bool> LineageProducerPort for Adapter<F, B> {
             return Err(reason);
         }
         self.report
-            .ok_or(LineageNeed::Capability(LineageRole::Producer))
+            .ok_or(LineageNeed::Capability(LineageRole::Configuration))
     }
 }
 
@@ -451,25 +347,21 @@ enum Summary {
     Need(LineageNeed),
 }
 
-fn run<const F: u8, const B: bool>(f: Fixture<F, B>) -> (Summary, usize, LocalUsage) {
+fn run<const F: u8, const B: bool>(f: Fixture<F, B>) -> (Summary, usize, ()) {
     let Fixture {
         view,
         report,
         request,
     } = f;
     let mut port = adapter::<F, B>(Some(report));
-    let mut charge = ConstructionCharge::new(limits());
-    let warrant = check_lineage_warrant(request, &mut port, child_limits(), &mut charge).unwrap();
-    let (summary, usage) = {
-        let answer = check_lineage_component(view, &warrant, &mut port, &mut charge);
-        let summary = match answer.outcome() {
-            LineageComponentOutcome::ComponentChecked(_) => Summary::Checked(warrant.outcome()),
-            LineageComponentOutcome::ComponentRefused(reason) => Summary::Refused(*reason),
-            LineageComponentOutcome::ComponentNeed(reason) => Summary::Need(*reason),
-        };
-        (summary, answer.usage())
+    let warrant = check_lineage_warrant(request, &mut port);
+    let answer = check_lineage_component(view, &warrant, &mut port);
+    let summary = match answer.outcome() {
+        LineageComponentOutcome::ComponentChecked(_) => Summary::Checked(warrant.outcome()),
+        LineageComponentOutcome::ComponentRefused(reason) => Summary::Refused(*reason),
+        LineageComponentOutcome::ComponentNeed(reason) => Summary::Need(*reason),
     };
-    (summary, port.calls.get(), usage)
+    (summary, port.calls.get(), ())
 }
 
 fn set_handles(f: &mut Fixture<1, true>, count: u8) {
@@ -741,22 +633,11 @@ fn request_with_required_coverage(f: &mut Fixture<1, true>) {
 #[test]
 fn lineage_shared_amounts() {
     // (´verif:lccharge:reuse´)
-    let mut charge = ConstructionCharge::new(limits());
-    assert_eq!(
-        amounts::amount_eq(mag(&[]), mag(&[0, 0]), &mut charge),
-        Ok(true)
-    );
-    assert_eq!(
-        amounts::amount_eq(mag(&[0, 1]), mag(&[1]), &mut charge),
-        Ok(true)
-    );
+    assert!(amounts::amount_eq(mag(&[]), mag(&[0, 0])));
+    assert!(amounts::amount_eq(mag(&[0, 1]), mag(&[1])));
     let f = fixture::<1, true>();
-    let mut charge = ConstructionCharge::new(limits());
-    assert_eq!(amounts::check_balance(&*f.report, &mut charge), Ok(()));
-    assert_eq!(
-        amounts::fee_ordering(&*f.report, mag(&[]), &mut charge),
-        Ok(Ordering::Equal)
-    );
+    assert_eq!(amounts::check_balance(&*f.report), Ok(()));
+    assert_eq!(amounts::fee_ordering(&*f.report, mag(&[])), Ordering::Equal);
     let row = f.report.row_at(0);
     assert!(amounts::amount_belongs_to(row, asset(1)));
     assert!(!amounts::amount_belongs_to(row, asset(2)));
@@ -787,20 +668,7 @@ fn lineage_shared_amounts() {
         mag(&[1, 0, 0, 0, 0, 0, 0, 0, 0]),
         f.view.successor_destination.unwrap(),
     )]);
-    assert_eq!(
-        amounts::check_balance(&*f.report, &mut ConstructionCharge::new(limits())),
-        Ok(())
-    );
-    let narrow = elements_oracle::border::LocalCeilings {
-        work_units: 100,
-        ..limits()
-    };
-    assert_eq!(
-        amounts::check_balance(&*f.report, &mut ConstructionCharge::new(narrow)),
-        Err(AmountFault::Charge(ChargeFault::ExhaustedDimension(
-            Dimension::WorkUnits
-        )))
-    );
+    assert_eq!(amounts::check_balance(&*f.report), Ok(()));
     let f = fixture::<1, true>();
     let first = successor(
         &f,
@@ -819,20 +687,12 @@ fn lineage_shared_amounts() {
         },
     ]);
     assert_eq!(
-        amounts::fee_ordering(
-            &*f.report,
-            mag(&[0, 1]),
-            &mut ConstructionCharge::new(limits())
-        ),
-        Ok(Ordering::Equal)
+        amounts::fee_ordering(&*f.report, mag(&[0, 1]),),
+        Ordering::Equal
     );
     assert_eq!(
-        amounts::fee_ordering(
-            &*f.report,
-            mag(&[0]),
-            &mut ConstructionCharge::new(limits())
-        ),
-        Ok(Ordering::Greater)
+        amounts::fee_ordering(&*f.report, mag(&[0]),),
+        Ordering::Greater
     );
 }
 
@@ -843,10 +703,8 @@ fn lineage_native_roles() {
     fn family<const F: u8>() {
         let f = fixture::<F, true>();
         let mut port = adapter::<F, true>(Some(&*f.report));
-        let mut charge = ConstructionCharge::new(limits());
-        let warrant =
-            check_lineage_warrant(f.request, &mut port, child_limits(), &mut charge).unwrap();
-        let answer = check_lineage_component(&*f.view, &warrant, &mut port, &mut charge);
+        let warrant = check_lineage_warrant(f.request, &mut port);
+        let answer = check_lineage_component(&*f.view, &warrant, &mut port);
         match answer.outcome() {
             LineageComponentOutcome::ComponentChecked(checked) => {
                 assert!(!checked.is_admitted());
@@ -864,89 +722,25 @@ fn lineage_native_roles() {
     family::<2>();
 }
 
-/// ´test:unit:lineage-warrant-reservation´
+/// ´test:unit:lineage-warrant-retention´
 #[test]
-fn lineage_warrant_reservation() {
+fn lineage_warrant_retention() {
     // (´verif:lccharge:warrant´)
     let f = fixture::<1, true>();
     let mut port = adapter::<1, true>(Some(&*f.report));
-    let mut charge = ConstructionCharge::new(limits());
-    let small = elements_oracle::border::LocalCeilings {
-        work_units: 1_000_000,
-        ..child_limits()
-    };
-    SOURCE_CALLS.with(|calls| calls.set(0));
-    assert!(matches!(
-        check_lineage_warrant(f.request, &mut port, small, &mut charge),
-        Err(LineageNeed::ExhaustedDimension(Dimension::WorkUnits))
-    ));
-    assert_eq!(SOURCE_CALLS.with(Cell::get), 0);
-    let first = check_lineage_warrant(f.request, &mut port, child_limits(), &mut charge).unwrap();
-    assert!(SOURCE_CALLS.with(Cell::get) > 0);
+    let first = check_lineage_warrant(f.request, &mut port);
+    assert!(ptr::eq(first.request(), f.request));
     assert_eq!(
         first.outcome(),
         WarrantOutcome::Need(WarrantNeed::PolicyAdmission)
     );
-    let used = charge.usage();
-    let second = check_lineage_warrant(f.request, &mut port, child_limits(), &mut charge).unwrap();
-    assert_eq!(second.outcome(), first.outcome());
-    assert!(charge.usage().work_units > used.work_units);
-    assert_eq!(charge.usage().resident_bytes, 0);
-    for dimension in [
-        Dimension::InputBytes,
-        Dimension::WorkUnits,
-        Dimension::TemporaryBytes,
-        Dimension::ResidentBytes,
-        Dimension::OutputBytes,
-    ] {
-        let mut parent = limits();
-        match dimension {
-            Dimension::InputBytes => parent.input_bytes = 0,
-            Dimension::WorkUnits => parent.work_units = 0,
-            Dimension::TemporaryBytes => parent.temporary_bytes = 0,
-            Dimension::ResidentBytes => parent.resident_bytes = 0,
-            Dimension::OutputBytes => parent.output_bytes = 0,
-        }
-        let mut charge = ConstructionCharge::new(parent);
-        let result = check_lineage_warrant(f.request, &mut port, child_limits(), &mut charge);
-        let expected = if dimension == Dimension::TemporaryBytes {
-            LineageNeed::ExhaustedDimension(Dimension::TemporaryBytes)
-        } else if dimension == Dimension::WorkUnits {
-            LineageNeed::ExhaustedDimension(Dimension::WorkUnits)
-        } else {
-            LineageNeed::ExhaustedDimension(dimension)
-        };
-        assert!(matches!(result, Err(reason) if reason == expected));
-    }
-    let mut charge = ConstructionCharge::new(limits());
-    charge.reserve_temp(17).unwrap();
-    charge.reserve_resident(19).unwrap();
-    charge.reserve_output(23).unwrap();
-    let before = charge.usage();
-    let _answer = check_lineage_warrant(f.request, &mut port, child_limits(), &mut charge).unwrap();
-    let after = charge.usage();
-    assert_eq!(after.temporary_bytes, before.temporary_bytes);
-    assert_eq!(after.resident_bytes, before.resident_bytes);
-    assert_eq!(after.output_bytes, before.output_bytes);
-    assert!(after.temporary_high_water >= before.temporary_high_water);
-    assert!(after.resident_high_water >= before.resident_high_water);
-    let mut charge = ConstructionCharge::new(limits());
-    let reservation = charge.reserve_child(child_limits()).unwrap();
-    let before = charge.usage();
-    let impossible = LocalUsage {
-        input_bytes: child_limits().input_bytes + 1,
-        ..LocalUsage::default()
-    };
-    assert_eq!(
-        charge.reconcile_child(reservation, impossible),
-        Err(ChargeFault::UnrepresentableCharge(Dimension::WorkUnits))
-    );
-    assert_eq!(charge.usage(), before);
-    charge.force_work(u64::MAX);
-    assert_eq!(
-        charge.reserve_work(1),
-        Err(ChargeFault::UnrepresentableCharge(Dimension::WorkUnits))
-    );
+    assert_eq!(port.verifier_calls.get(), 0);
+    let answer = check_lineage_component(&*f.view, &first, &mut port);
+    assert!(matches!(
+        answer.outcome(),
+        LineageComponentOutcome::ComponentChecked(_)
+    ));
+    assert_eq!(port.calls.get(), 1);
 }
 
 /// ´test:unit:lineage-intake´
@@ -1042,20 +836,6 @@ fn lineage_intake() {
         assert_eq!(calls, 0);
     }
     let f = fixture::<1, true>();
-    f.view.surrounding_form = SurroundingForm::Other;
-    let mut port = adapter::<1, true>(Some(&*f.report));
-    let mut charge = ConstructionCharge::new(limits());
-    let warrant = check_lineage_warrant(f.request, &mut port, child_limits(), &mut charge).unwrap();
-    charge.force_work(limits().work_units);
-    let answer = check_lineage_component(&*f.view, &warrant, &mut port, &mut charge);
-    assert!(matches!(
-        answer.outcome(),
-        LineageComponentOutcome::ComponentNeed(LineageNeed::ExhaustedDimension(
-            Dimension::WorkUnits
-        ))
-    ));
-    assert_eq!(port.calls.get(), 0);
-    let f = fixture::<1, true>();
     f.view.operation = LineageOperation::Continuation;
     assert_eq!(
         run(f).0,
@@ -1142,9 +922,8 @@ fn lineage_intake() {
     let f = fixture::<1, true>();
     f.view.selected_asset = asset(2);
     let mut port = adapter::<1, true>(Some(&*f.report));
-    let mut charge = ConstructionCharge::new(limits());
-    let warrant = check_lineage_warrant(f.request, &mut port, child_limits(), &mut charge).unwrap();
-    let answer = check_lineage_component(&*f.view, &warrant, &mut port, &mut charge);
+    let warrant = check_lineage_warrant(f.request, &mut port);
+    let answer = check_lineage_component(&*f.view, &warrant, &mut port);
     assert!(matches!(
         answer.outcome(),
         LineageComponentOutcome::ComponentRefused(LineageRefused::InvalidIntent(
@@ -1238,9 +1017,8 @@ fn lineage_report() {
     port.report_need = Some(LineageNeed::UnsupportedSurroundingForm(
         UnsupportedFormSubject::PublicInput(104),
     ));
-    let mut charge = ConstructionCharge::new(limits());
-    let warrant = check_lineage_warrant(f.request, &mut port, child_limits(), &mut charge).unwrap();
-    let answer = check_lineage_component(&*f.view, &warrant, &mut port, &mut charge);
+    let warrant = check_lineage_warrant(f.request, &mut port);
+    let answer = check_lineage_component(&*f.view, &warrant, &mut port);
     assert!(matches!(
         answer.outcome(),
         LineageComponentOutcome::ComponentNeed(LineageNeed::UnsupportedSurroundingForm(
@@ -1528,9 +1306,8 @@ fn lineage_report() {
     let f = fixture::<1, true>();
     f.report.basis = role::<1, 26>(99);
     let mut port = adapter::<1, true>(Some(&*f.report));
-    let mut charge = ConstructionCharge::new(limits());
-    let warrant = check_lineage_warrant(f.request, &mut port, child_limits(), &mut charge).unwrap();
-    let answer = check_lineage_component(&*f.view, &warrant, &mut port, &mut charge);
+    let warrant = check_lineage_warrant(f.request, &mut port);
+    let answer = check_lineage_component(&*f.view, &warrant, &mut port);
     assert!(matches!(
         answer.outcome(),
         LineageComponentOutcome::ComponentRefused(LineageRefused::InconsistentReport(
@@ -1589,57 +1366,19 @@ fn lineage_outcome_reasons() {
         run(f).0,
         Summary::Checked(WarrantOutcome::Need(WarrantNeed::MissingCoverage(0)))
     );
-    SOURCE_BOUND_AVAILABLE.with(|available| available.set(false));
-    let f = fixture::<1, true>();
-    assert_eq!(
-        run(f).0,
-        Summary::Checked(WarrantOutcome::Need(WarrantNeed::EqualityBound(
-            elements_oracle::border::EqualityRole::Source
-        )))
-    );
-    SOURCE_BOUND_AVAILABLE.with(|available| available.set(true));
-    PRODUCER_BOUND_AVAILABLE.with(|available| available.set(false));
-    let f = fixture::<1, true>();
-    let (result, calls, _) = run(f);
-    assert_eq!(
-        result,
-        Summary::Need(LineageNeed::UnavailableChargeBound(LineageRole::Producer))
-    );
-    assert_eq!(calls, 0);
-    PRODUCER_BOUND_AVAILABLE.with(|available| available.set(true));
     let f = fixture::<1, true>();
     let mut port = adapter::<1, true>(None);
-    let mut charge = ConstructionCharge::new(limits());
-    let warrant = check_lineage_warrant(f.request, &mut port, child_limits(), &mut charge).unwrap();
-    let answer = check_lineage_component(&*f.view, &warrant, &mut port, &mut charge);
+    let warrant = check_lineage_warrant(f.request, &mut port);
+    let answer = check_lineage_component(&*f.view, &warrant, &mut port);
     assert!(matches!(
         answer.outcome(),
-        LineageComponentOutcome::ComponentNeed(LineageNeed::Capability(LineageRole::Producer))
+        LineageComponentOutcome::ComponentNeed(LineageNeed::Capability(LineageRole::Configuration))
     ));
-    let f = fixture::<1, true>();
-    let mut port = adapter::<1, true>(Some(&*f.report));
-    let mut charge = ConstructionCharge::new(limits());
-    let tiny = elements_oracle::border::LocalCeilings {
-        work_units: 1,
-        ..child_limits()
-    };
-    let warrant = check_lineage_warrant(f.request, &mut port, tiny, &mut charge).unwrap();
-    assert!(matches!(
-        warrant.outcome(),
-        WarrantOutcome::AllowanceSpent { .. }
-    ));
-    let answer = check_lineage_component(&*f.view, &warrant, &mut port, &mut charge);
-    assert!(matches!(
-        answer.outcome(),
-        LineageComponentOutcome::ComponentNeed(LineageNeed::WarrantAllowance { .. })
-    ));
-    assert_eq!(port.calls.get(), 0);
     let f = fixture::<1, true>();
     let other = fixture::<1, true>();
     let mut port = adapter::<1, true>(Some(&*f.report));
-    let mut charge = ConstructionCharge::new(limits());
-    let warrant = check_lineage_warrant(f.request, &mut port, child_limits(), &mut charge).unwrap();
-    let answer = check_lineage_component(&*other.view, &warrant, &mut port, &mut charge);
+    let warrant = check_lineage_warrant(f.request, &mut port);
+    let answer = check_lineage_component(&*other.view, &warrant, &mut port);
     assert!(matches!(
         answer.outcome(),
         LineageComponentOutcome::ComponentRefused(LineageRefused::InvalidIntent(
@@ -1647,47 +1386,6 @@ fn lineage_outcome_reasons() {
         ))
     ));
     assert_eq!(port.calls.get(), 0);
-    let f = fixture::<1, true>();
-    let mut port = adapter::<1, true>(Some(&*f.report));
-    let mut charge = ConstructionCharge::new(limits());
-    let warrant = check_lineage_warrant(f.request, &mut port, child_limits(), &mut charge).unwrap();
-    charge.force_work(u64::MAX);
-    let answer = check_lineage_component(&*f.view, &warrant, &mut port, &mut charge);
-    assert!(matches!(
-        answer.outcome(),
-        LineageComponentOutcome::ComponentNeed(LineageNeed::UnrepresentableCharge(
-            Dimension::WorkUnits
-        ))
-    ));
-    assert_eq!(port.calls.get(), 0);
-    let f = fixture::<1, true>();
-    let mut port = adapter::<1, true>(Some(&*f.report));
-    let mut charge = ConstructionCharge::new(limits());
-    let warrant = check_lineage_warrant(f.request, &mut port, child_limits(), &mut charge).unwrap();
-    charge.force_work(limits().work_units);
-    let answer = check_lineage_component(&*f.view, &warrant, &mut port, &mut charge);
-    assert!(matches!(
-        answer.outcome(),
-        LineageComponentOutcome::ComponentNeed(LineageNeed::ExhaustedDimension(
-            Dimension::WorkUnits
-        ))
-    ));
-    assert_eq!(port.calls.get(), 0);
-
-    let f = fixture::<1, false>();
-    CONTEXT_CALLS.with(|calls| calls.set(0));
-    let mut port = adapter::<1, false>(Some(&*f.report));
-    let mut charge = ConstructionCharge::new(limits());
-    let warrant = check_lineage_warrant(f.request, &mut port, child_limits(), &mut charge).unwrap();
-    let answer = check_lineage_component(&*f.view, &warrant, &mut port, &mut charge);
-    assert!(matches!(
-        answer.outcome(),
-        LineageComponentOutcome::ComponentNeed(LineageNeed::UnavailableChargeBound(
-            LineageRole::Context
-        ))
-    ));
-    assert_eq!(port.calls.get(), 1);
-    assert_eq!(CONTEXT_CALLS.with(Cell::get), 0);
 }
 
 /// ´test:unit:lineage-answer-grounds´
@@ -1697,9 +1395,8 @@ fn lineage_answer_grounds() {
     let f = fixture::<1, true>();
     let other = fixture::<1, true>();
     let mut port = adapter::<1, true>(Some(&*f.report));
-    let mut charge = ConstructionCharge::new(limits());
-    let warrant = check_lineage_warrant(f.request, &mut port, child_limits(), &mut charge).unwrap();
-    let answer = check_lineage_component(&*f.view, &warrant, &mut port, &mut charge);
+    let warrant = check_lineage_warrant(f.request, &mut port);
+    let answer = check_lineage_component(&*f.view, &warrant, &mut port);
     assert!(same_answer_grounds(
         &answer,
         &*f.view,
@@ -1748,7 +1445,6 @@ fn lineage_answer_grounds() {
                     &warrant,
                     &warrant,
                     Some(&*f.report),
-                    charge.usage(),
                     LineageComponentOutcome::ComponentNeed(LineageNeed::Capability(
                         LineageRole::Context,
                     )),

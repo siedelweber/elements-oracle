@@ -1,9 +1,8 @@
 //! Borrowed request projections and private intake answers (´schema:rivalues:views´) (´sig:rivalues:calls´).
 
-use elements_oracle::border::{Dimension, FamilyVersion, LocalCeilings, LocalUsage};
+use elements_oracle::border::FamilyVersion;
 use elements_witness_types::{NativeAsset, OutputSubject, TransactionId};
 
-use crate::accounting::ChargeFault;
 use crate::amounts::UnsignedMagnitude;
 
 pub trait ConstructionNativeTypes {
@@ -56,7 +55,6 @@ pub struct CommonIntentView<'a, N: ConstructionNativeTypes> {
     pub funding: Option<&'a FundingView<'a, N>>,
     pub placement: Option<PlacementView<'a, N>>,
     pub declaration: Option<&'a DeclarationIntentView>,
-    pub limits: &'a LocalCeilings,
 }
 
 pub struct SuppliedIssuanceView<'a, N: ConstructionNativeTypes> {
@@ -93,7 +91,6 @@ pub struct SuppliedDeclarationView<'a, N: ConstructionNativeTypes> {
     pub version: Option<FamilyVersion>,
     pub funding: Option<&'a FundingView<'a, N>>,
     pub placement: DeclarationPlacementView<'a, N>,
-    pub limits: &'a LocalCeilings,
 }
 
 pub enum RequestView<'a, N: ConstructionNativeTypes> {
@@ -170,8 +167,6 @@ pub enum RequestIntakeRefusal {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum RequestIntakeNeed {
     MissingOperand(Field),
-    UnavailableChargeBound(Field),
-    AllowanceSpent(Dimension, ChargeFault),
 }
 
 pub struct ValidatedRequestIntent<'a, N: ConstructionNativeTypes> {
@@ -199,20 +194,11 @@ pub(crate) enum StoredOutcome<'a, N: ConstructionNativeTypes> {
 pub struct RequestIntakeAnswer<'a, N: ConstructionNativeTypes> {
     view: RequestView<'a, N>,
     outcome: StoredOutcome<'a, N>,
-    usage: LocalUsage,
 }
 
 impl<'a, N: ConstructionNativeTypes> RequestIntakeAnswer<'a, N> {
-    pub(crate) fn new(
-        view: RequestView<'a, N>,
-        outcome: StoredOutcome<'a, N>,
-        usage: LocalUsage,
-    ) -> Self {
-        Self {
-            view,
-            outcome,
-            usage,
-        }
+    pub(crate) fn new(view: RequestView<'a, N>, outcome: StoredOutcome<'a, N>) -> Self {
+        Self { view, outcome }
     }
 
     pub fn view(&self) -> &RequestView<'a, N> {
@@ -225,10 +211,6 @@ impl<'a, N: ConstructionNativeTypes> RequestIntakeAnswer<'a, N> {
             StoredOutcome::Refused(value) => RequestIntakeOutcome::Refused(value),
             StoredOutcome::Need(value) => RequestIntakeOutcome::Need(value),
         }
-    }
-
-    pub const fn usage(&self) -> LocalUsage {
-        self.usage
     }
 }
 

@@ -1,10 +1,9 @@
 //! Focused conditional component checks (´verif:pccheck:boundary´).
 
 use core::cell::Cell;
-use elements_oracle::border::{Dimension, FamilyVersion, LocalCeilings};
+use elements_oracle::border::FamilyVersion;
 use elements_witness_types::{NativeAsset, OutputSubject, TransactionId};
 
-use crate::accounting::{ChargeFault, ConstructionCallCharge, ConstructionCharge};
 use crate::amounts::UnsignedMagnitude;
 use crate::intent::{
     CommonIntentView, ConstructionNativeTypes, DeclarationIntentView, DeclarationPlacementView,
@@ -44,19 +43,7 @@ role!(Evidence);
 role!(Locator);
 role!(Admission);
 
-thread_local! {
-    static EQUALITY_BOUND: Cell<Option<usize>> = const { Cell::new(Some(1)) };
-    static EQUALITY_CALLS: Cell<usize> = const { Cell::new(0) };
-    static CALL_BOUND: Cell<Option<ConstructionCallCharge>> = const { Cell::new(Some(ConstructionCallCharge {
-        input_bytes: 8, work_units: 8, temporary_bytes: 16, resident_bytes: 16, output_bytes: 16,
-    })) };
-}
-
-fn equality_bound() -> Option<usize> {
-    EQUALITY_BOUND.with(Cell::get)
-}
 fn equality<T: Eq>(a: &T, b: &T) -> bool {
-    EQUALITY_CALLS.with(|count| count.set(count.get() + 1));
     a == b
 }
 
@@ -88,38 +75,20 @@ impl ConstructionReportTypes for FixturePort<'_> {
     type LocatorAssociation = Locator;
     type Admission = Admission;
 
-    fn context_equality_bound() -> Option<usize> {
-        equality_bound()
-    }
     fn same_context(a: &Context, b: &Context) -> bool {
         equality(a, b)
-    }
-    fn funding_equality_bound() -> Option<usize> {
-        equality_bound()
     }
     fn same_funding(a: &Funding, b: &Funding) -> bool {
         equality(a, b)
     }
-    fn spend_equality_bound() -> Option<usize> {
-        equality_bound()
-    }
     fn same_spend(a: &Spend, b: &Spend) -> bool {
         equality(a, b)
-    }
-    fn issuance_equality_bound() -> Option<usize> {
-        equality_bound()
     }
     fn same_issuance(a: &IssuanceIntent, b: &IssuanceIntent) -> bool {
         equality(a, b)
     }
-    fn candidate_equality_bound() -> Option<usize> {
-        equality_bound()
-    }
     fn same_candidate(a: &Candidate, b: &Candidate) -> bool {
         equality(a, b)
-    }
-    fn basis_equality_bound() -> Option<usize> {
-        equality_bound()
     }
     fn same_basis(a: &Basis, b: &Basis) -> bool {
         equality(a, b)
@@ -127,16 +96,6 @@ impl ConstructionReportTypes for FixturePort<'_> {
 }
 
 impl ConstructionProducerPort for FixturePort<'_> {
-    fn issuance_call_charge() -> Option<ConstructionCallCharge> {
-        CALL_BOUND.with(Cell::get)
-    }
-    fn movement_call_charge() -> Option<ConstructionCallCharge> {
-        CALL_BOUND.with(Cell::get)
-    }
-    fn declaration_call_charge() -> Option<ConstructionCallCharge> {
-        CALL_BOUND.with(Cell::get)
-    }
-
     fn report_issuance<'r>(
         &'r mut self,
         _: &ValidatedRequestIntent<'_, Self>,
@@ -200,16 +159,6 @@ fn result<N: ConstructionReportTypes>(
     }
 }
 
-fn ceilings() -> LocalCeilings {
-    LocalCeilings {
-        input_bytes: 100_000,
-        work_units: 100_000,
-        temporary_bytes: 100_000,
-        resident_bytes: 100_000,
-        output_bytes: 100_000,
-    }
-}
-
 fn asset(value: u8) -> NativeAsset {
     NativeAsset::from_bytes([value; 32])
 }
@@ -262,10 +211,7 @@ enum IssueAlter {
     WrongGrounds,
 }
 
-fn issue_case_with_charge(
-    alter: IssueAlter,
-    charge: &mut ConstructionCharge,
-) -> (ResultKind, usize, u64, usize) {
+fn issue_case(alter: IssueAlter) -> (ResultKind, usize, usize) {
     let context = Context(1);
     let funding = Funding(1);
     let spend = Spend(1);
@@ -280,7 +226,6 @@ fn issue_case_with_charge(
     let other_spend = Spend(2);
     let other_candidate = Candidate(2);
     let other_basis = Basis(2);
-    let request_limits = ceilings();
     let fee_asset = asset(2);
     let unit_asset = asset(3);
     let one = UnsignedMagnitude::from_bytes(&[1]);
@@ -344,7 +289,6 @@ fn issue_case_with_charge(
             funding: Some(&funding_view),
             placement: Some(PlacementView::OutsideLineage),
             declaration: None,
-            limits: &request_limits,
         },
         issuing: Some(subject(1)),
         contract_field: Some(&[5; 32]),
@@ -389,7 +333,6 @@ fn issue_case_with_charge(
                 funding: Some(&modified_funding),
                 placement: Some(PlacementView::OutsideLineage),
                 declaration: None,
-                limits: &request_limits,
             },
             issuing: Some(subject(1)),
             contract_field: Some(&[5; 32]),
@@ -401,18 +344,17 @@ fn issue_case_with_charge(
             calls: Cell::new(0),
             need: None,
         };
-        let (outcome, usage) = {
+        let outcome = {
             let answer = check_issuance_component(
                 &special,
                 &candidate,
                 &basis,
                 &mut port,
                 ProducerAdmission::unadmitted(),
-                charge,
             );
-            (result(answer.outcome()), answer.usage().work_units)
+            result(answer.outcome())
         };
-        return (outcome, port.calls.get(), usage, 0);
+        return (outcome, port.calls.get(), 0);
     }
     if matches!(alter, IssueAlter::InputSubject) {
         inputs[0].subject = subject(4);
@@ -666,14 +608,13 @@ fn issue_case_with_charge(
             _ => None,
         },
     };
-    let (outcome, usage, obligations) = {
+    let (outcome, obligations) = {
         let answer = check_issuance_component(
             &view,
             &candidate,
             &basis,
             &mut port,
             ProducerAdmission::unadmitted(),
-            charge,
         );
         if matches!(alter, IssueAlter::WrongGrounds) {
             let wrong_view = SuppliedIssuanceView {
@@ -683,12 +624,10 @@ fn issue_case_with_charge(
                     funding: Some(&funding_view),
                     placement: Some(PlacementView::OutsideLineage),
                     declaration: None,
-                    limits: &request_limits,
                 },
                 issuing: Some(subject(1)),
                 contract_field: Some(&[5; 32]),
             };
-            let usage = answer.usage();
             let outcome = answer.outcome;
             let report = match &outcome {
                 ConstructionComponentOutcome::ComponentChecked(checked) => match &checked.report {
@@ -705,13 +644,11 @@ fn issue_case_with_charge(
                 report,
                 &candidate,
                 &basis,
-                usage,
                 outcome,
             );
-            return (ResultKind::Checked, 0, usage.work_units, 0);
+            return (ResultKind::Checked, 0, 0);
         }
         let outcome = result(answer.outcome());
-        let usage = answer.usage().work_units;
         let mut obligations = 0;
         if let ConstructionComponentOutcome::ComponentChecked(checked) = answer.outcome() {
             assert!(!checked.admission().is_admitted());
@@ -724,20 +661,15 @@ fn issue_case_with_charge(
                     && row.subject.is_some()));
             }
         }
-        (outcome, usage, obligations)
+        (outcome, obligations)
     };
-    (outcome, port.calls.get(), usage, obligations)
-}
-
-fn issue_case(alter: IssueAlter) -> (ResultKind, usize, u64, usize) {
-    let mut charge = ConstructionCharge::new(ceilings());
-    issue_case_with_charge(alter, &mut charge)
+    (outcome, port.calls.get(), obligations)
 }
 
 /// ´test:unit:boundary´
 #[test]
 fn boundary() {
-    let (outcome, calls, _, obligations) = issue_case(IssueAlter::None);
+    let (outcome, calls, obligations) = issue_case(IssueAlter::None);
     assert_eq!(outcome, ResultKind::Checked);
     assert_eq!(calls, 1);
     assert_eq!(obligations, 12);
@@ -849,7 +781,7 @@ fn reports() {
         issue_case(IssueAlter::AdditionalCredit).0,
         ResultKind::Checked
     );
-    assert_eq!(issue_case(IssueAlter::AdditionalCredit).3, 13);
+    assert_eq!(issue_case(IssueAlter::AdditionalCredit).2, 13);
     assert_eq!(
         issue_case(IssueAlter::NativeValiditySubject).0,
         ResultKind::Checked
@@ -961,15 +893,6 @@ fn amounts() {
     );
     assert_eq!(movement_case(MoveAlter::Padded).0, ResultKind::Checked);
     assert_eq!(movement_case(MoveAlter::Wide).0, ResultKind::Checked);
-    let completed = movement_case_with_limits(MoveAlter::Wide, ceilings()).2;
-    let mut rescan_limits = ceilings();
-    rescan_limits.work_units = completed - 2;
-    assert_eq!(
-        movement_case_with_limits(MoveAlter::Wide, rescan_limits).0,
-        ResultKind::Need(ConstructionComponentNeed::ExhaustedDimension(
-            Dimension::WorkUnits
-        ))
-    );
     assert_eq!(
         declaration_case(true, DeclAlter::MissingAmount).0,
         ResultKind::Need(ConstructionComponentNeed::MissingEvidence(
@@ -998,7 +921,7 @@ enum MoveAlter {
     Wide,
 }
 
-fn movement_case_with_limits(alter: MoveAlter, limits: LocalCeilings) -> (ResultKind, usize, u64) {
+fn movement_case(alter: MoveAlter) -> (ResultKind, usize) {
     let context = Context(1);
     let funding = Funding(1);
     let spend = Spend(1);
@@ -1006,7 +929,6 @@ fn movement_case_with_limits(alter: MoveAlter, limits: LocalCeilings) -> (Result
     let basis = Basis(1);
     let condition = Condition(1);
     let output = Output(1);
-    let request_limits = ceilings();
     let token = asset(3);
     let one = UnsignedMagnitude::from_bytes(&[1]);
     let zero = UnsignedMagnitude::from_bytes(&[0]);
@@ -1032,7 +954,6 @@ fn movement_case_with_limits(alter: MoveAlter, limits: LocalCeilings) -> (Result
             funding: Some(&funding_view),
             placement: Some(PlacementView::OutsideLineage),
             declaration: None,
-            limits: &request_limits,
         },
         asset: Some(token),
         issuance: Some(tx(4)),
@@ -1156,24 +1077,17 @@ fn movement_case_with_limits(alter: MoveAlter, limits: LocalCeilings) -> (Result
         calls: Cell::new(0),
         need: None,
     };
-    let mut charge = ConstructionCharge::new(limits);
-    let (outcome, usage) = {
+    let outcome = {
         let answer = check_movement_component(
             &view,
             &candidate,
             &basis,
             &mut port,
             ProducerAdmission::unadmitted(),
-            &mut charge,
         );
-        (result(answer.outcome()), answer.usage().work_units)
+        result(answer.outcome())
     };
-    (outcome, port.calls.get(), usage)
-}
-
-fn movement_case(alter: MoveAlter) -> (ResultKind, usize) {
-    let (outcome, calls, _) = movement_case_with_limits(alter, ceilings());
-    (outcome, calls)
+    (outcome, port.calls.get())
 }
 
 #[derive(Clone, Copy)]
@@ -1213,7 +1127,6 @@ fn declaration_case(at_issuance: bool, alter: DeclAlter) -> (ResultKind, usize, 
     let locator = Locator(1);
     let evidence = Evidence(1);
     let affected = [&evidence];
-    let request_limits = ceilings();
     let fee_asset = asset(2);
     let unit_asset = asset(3);
     let one = UnsignedMagnitude::from_bytes(&[1]);
@@ -1252,7 +1165,6 @@ fn declaration_case(at_issuance: bool, alter: DeclAlter) -> (ResultKind, usize, 
         }),
         funding: Some(&funding_view),
         placement,
-        limits: &request_limits,
     };
     let mut inputs = vec![InputCredit {
         subject: subject(1),
@@ -1466,7 +1378,6 @@ fn declaration_case(at_issuance: bool, alter: DeclAlter) -> (ResultKind, usize, 
         calls: Cell::new(0),
         need: None,
     };
-    let mut charge = ConstructionCharge::new(ceilings());
     let (outcome, obligations) = {
         let answer = check_declaration_component(
             &view,
@@ -1474,7 +1385,6 @@ fn declaration_case(at_issuance: bool, alter: DeclAlter) -> (ResultKind, usize, 
             &basis,
             &mut port,
             ProducerAdmission::unadmitted(),
-            &mut charge,
         );
         let outcome = result(answer.outcome());
         let obligations = match answer.outcome() {
@@ -1491,133 +1401,6 @@ fn declaration_case(at_issuance: bool, alter: DeclAlter) -> (ResultKind, usize, 
         (outcome, obligations)
     };
     (outcome, port.calls.get(), obligations)
-}
-
-/// ´test:unit:charge´
-#[test]
-fn charge() {
-    let normal = CALL_BOUND.with(Cell::get).unwrap();
-    let normal_equality = EQUALITY_BOUND.with(Cell::get);
-    EQUALITY_CALLS.with(|count| count.set(0));
-
-    CALL_BOUND.with(|bound| bound.set(None));
-    assert_eq!(
-        issue_case(IssueAlter::None).0,
-        ResultKind::Need(ConstructionComponentNeed::UnavailableChargeBound(
-            ReportSubject::ProducerCall
-        ))
-    );
-    assert_eq!(issue_case(IssueAlter::None).1, 0);
-    CALL_BOUND.with(|bound| {
-        bound.set(Some(ConstructionCallCharge {
-            work_units: 200_000,
-            ..normal
-        }))
-    });
-    assert_eq!(
-        issue_case(IssueAlter::None).0,
-        ResultKind::Need(ConstructionComponentNeed::ExhaustedDimension(
-            Dimension::WorkUnits
-        ))
-    );
-    assert_eq!(issue_case(IssueAlter::None).1, 0);
-    CALL_BOUND.with(|bound| {
-        bound.set(Some(ConstructionCallCharge {
-            work_units: usize::MAX,
-            ..normal
-        }))
-    });
-    assert_eq!(
-        issue_case(IssueAlter::None).0,
-        ResultKind::Need(ConstructionComponentNeed::UnrepresentableCharge(
-            Dimension::WorkUnits
-        ))
-    );
-    assert_eq!(issue_case(IssueAlter::None).1, 0);
-    CALL_BOUND.with(|bound| bound.set(Some(normal)));
-
-    EQUALITY_CALLS.with(|count| count.set(0));
-    EQUALITY_BOUND.with(|bound| bound.set(None));
-    assert_eq!(
-        issue_case(IssueAlter::None).0,
-        ResultKind::Need(ConstructionComponentNeed::UnavailableChargeBound(
-            ReportSubject::Context
-        ))
-    );
-    assert_eq!(EQUALITY_CALLS.with(Cell::get), 0);
-    EQUALITY_BOUND.with(|bound| bound.set(Some(200_000)));
-    assert_eq!(
-        issue_case(IssueAlter::None).0,
-        ResultKind::Need(ConstructionComponentNeed::ExhaustedDimension(
-            Dimension::WorkUnits
-        ))
-    );
-    assert_eq!(EQUALITY_CALLS.with(Cell::get), 0);
-    EQUALITY_BOUND.with(|bound| bound.set(normal_equality));
-
-    let report_entry_limit = issue_case(IssueAlter::MissingProduction).2;
-    let mut limits = ceilings();
-    limits.work_units = report_entry_limit;
-    let mut account = ConstructionCharge::new(limits);
-    EQUALITY_CALLS.with(|count| count.set(0));
-    let result = issue_case_with_charge(IssueAlter::None, &mut account);
-    assert_eq!(
-        result.0,
-        ResultKind::Need(ConstructionComponentNeed::ExhaustedDimension(
-            Dimension::WorkUnits
-        ))
-    );
-    assert_eq!(result.1, 1);
-    assert_eq!(EQUALITY_CALLS.with(Cell::get), 0);
-
-    let single = issue_case(IssueAlter::None).2;
-    let mut limits = ceilings();
-    limits.work_units = single.checked_mul(2).unwrap() + 1;
-    let mut account = ConstructionCharge::new(limits);
-    assert_eq!(
-        issue_case_with_charge(IssueAlter::None, &mut account).0,
-        ResultKind::Checked
-    );
-    let first = account.usage();
-    assert_eq!(first.temporary_bytes, 0);
-    assert_eq!(first.resident_bytes, 0);
-    assert!(first.temporary_high_water > 0);
-    assert!(first.resident_high_water > 0);
-    assert_eq!(
-        issue_case_with_charge(IssueAlter::None, &mut account).0,
-        ResultKind::Checked
-    );
-    assert!(account.usage().work_units > first.work_units);
-    assert_eq!(account.usage().temporary_bytes, 0);
-    assert_eq!(account.usage().resident_bytes, 0);
-    assert_eq!(
-        issue_case_with_charge(IssueAlter::None, &mut account).0,
-        ResultKind::Need(ConstructionComponentNeed::Intake(
-            RequestIntakeNeed::AllowanceSpent(
-                Dimension::WorkUnits,
-                ChargeFault::ExhaustedDimension(Dimension::WorkUnits)
-            )
-        ))
-    );
-
-    let mut baseline = ConstructionCharge::new(ceilings());
-    assert_eq!(
-        issue_case_with_charge(IssueAlter::None, &mut baseline).0,
-        ResultKind::Checked
-    );
-    let baseline_usage = baseline.usage();
-    let mut reserved = ConstructionCharge::new(ceilings());
-    reserved.reserve_temp(64).unwrap();
-    reserved.reserve_resident(96).unwrap();
-    assert_eq!(
-        issue_case_with_charge(IssueAlter::None, &mut reserved).0,
-        ResultKind::Checked
-    );
-    let retained = reserved.usage();
-    assert_eq!(retained.temporary_bytes, 64);
-    assert_eq!(retained.resident_bytes, 96);
-    assert!(retained.temporary_high_water >= baseline_usage.temporary_high_water + 64);
-    assert!(retained.resident_high_water >= baseline_usage.resident_high_water + 96);
 }
 
 /// ´test:unit:grounds´

@@ -2,7 +2,6 @@
 
 use elements_witness_types::{NativeAsset, TransactionId};
 
-use crate::border::{LocalBudget, MeterFault};
 use crate::state::GrossMagnitude;
 
 /// A raw transaction and its output index (´def:fnormvalues:records´).
@@ -97,15 +96,7 @@ pub(crate) enum FrameRefused {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum FrameUnable {
-    Meter(MeterFault),
     Length,
-    OutputCapacity { required: usize },
-}
-
-impl From<MeterFault> for FrameUnable {
-    fn from(value: MeterFault) -> Self {
-        Self::Meter(value)
-    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -114,17 +105,10 @@ pub(crate) enum FrameError {
     Unable(FrameUnable),
 }
 
-impl From<MeterFault> for FrameError {
-    fn from(value: MeterFault) -> Self {
-        Self::Unable(value.into())
-    }
-}
-
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct FrameSize {
     pub count: u64,
     pub bytes: usize,
-    repeated_work: usize,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -148,10 +132,15 @@ fn completed(measured: FrameSize, written: usize) -> FrameResult {
 }
 
 fn sum(a: usize, b: usize) -> Result<usize, FrameError> {
+    // (´alg:fframe:scalars´) Recipe length is checked in U before allocation capacity.
+    let a = u64::try_from(a).map_err(|_| FrameError::Unable(FrameUnable::Length))?;
+    let b = u64::try_from(b).map_err(|_| FrameError::Unable(FrameUnable::Length))?;
     let value = a
         .checked_add(b)
         .ok_or(FrameError::Unable(FrameUnable::Length))?;
-    u64::try_from(value).map_err(|_| FrameError::Unable(FrameUnable::Length))?;
+    let Ok(value) = usize::try_from(value) else {
+        panic!("unable to allocate more memory");
+    };
     Ok(value)
 }
 
@@ -194,11 +183,16 @@ fn body_size(record: RecordRef<'_>) -> Result<usize, FrameError> {
         ]),
         RecordRef::Gap { value: None, .. } => Ok(0),
         RecordRef::Window { names, .. } => {
-            let items = names
-                .len()
+            // (´alg:fframe:scalars´) Include the list header in the U length.
+            let items = u64::try_from(names.len())
+                .map_err(|_| FrameError::Unable(FrameUnable::Length))?
                 .checked_mul(40)
+                .and_then(|bytes| bytes.checked_add(8))
                 .ok_or(FrameError::Unable(FrameUnable::Length))?;
-            sum(8, items)
+            let Ok(items) = usize::try_from(items) else {
+                panic!("unable to allocate more memory");
+            };
+            Ok(items)
         }
         RecordRef::KeySet { .. } => Ok(8),
         RecordRef::Publication { value, .. } => {
@@ -211,58 +205,6 @@ fn value_size(record: RecordRef<'_>) -> Result<usize, FrameError> {
     match record {
         RecordRef::Gap { value: None, .. } => Ok(1),
         _ => sum(1, b_size(body_size(record)?)?),
-    }
-}
-
-pub(crate) fn supplied_size(record: RecordRef<'_>) -> Result<usize, FrameError> {
-    let optional = |present: bool| if present { 33 } else { 1 };
-    let coordinate = |value: Coordinate| sum(optional(value.endpoint.is_some()), 32);
-    match record {
-        RecordRef::Gross { total, .. } => sum(32, total.as_bytes().len()),
-        RecordRef::Token { value, .. } => {
-            let fixed = sum(32, sum(40, sum(40, 1)?)?)?;
-            sum(
-                fixed,
-                sum(
-                    coordinate(value.current)?,
-                    sum(
-                        optional(value.first_gap.is_some()),
-                        optional(value.last_gap.is_some()),
-                    )?,
-                )?,
-            )
-        }
-        RecordRef::Gap {
-            value: Some(value), ..
-        } => sum(
-            64,
-            sum(
-                optional(value.preceding.is_some()),
-                sum(
-                    optional(value.following.is_some()),
-                    coordinate(value.attached)?,
-                )?,
-            )?,
-        ),
-        RecordRef::Gap { value: None, .. } => Ok(65),
-        RecordRef::Window { names, .. } => sum(
-            32,
-            names
-                .len()
-                .checked_mul(32)
-                .ok_or(FrameError::Unable(FrameUnable::Length))?,
-        ),
-        RecordRef::KeySet { name, .. } => sum(name.len(), 8),
-        RecordRef::Publication { value, .. } => sum(
-            8,
-            sum(
-                1,
-                sum(
-                    optional(value.predecessor.is_some()),
-                    sum(value.name.len(), 8)?,
-                )?,
-            )?,
-        ),
     }
 }
 
@@ -314,11 +256,9 @@ pub(crate) fn key(record: RecordRef<'_>) -> Result<Key, FrameError> {
     Ok(Key { kind, bytes, len })
 }
 
-pub(crate) fn validate(record: RecordRef<'_>, budget: &mut LocalBudget) -> Result<(), FrameError> {
-    budget.reserve_work(1)?;
+pub(crate) fn validate(record: RecordRef<'_>) -> Result<(), FrameError> {
     match record {
         RecordRef::Gross { total, .. } => {
-            budget.reserve_work(total.as_bytes().len())?;
             if total.as_bytes().iter().all(|byte| *byte == 0) {
                 return Err(FrameError::Refused(FrameRefused::ZeroGross));
             }
@@ -332,11 +272,6 @@ pub(crate) fn validate(record: RecordRef<'_>, budget: &mut LocalBudget) -> Resul
             }
         }
         RecordRef::Window { names, .. } => {
-            let scan = names
-                .len()
-                .checked_mul(64)
-                .ok_or(FrameError::Unable(FrameUnable::Length))?;
-            budget.reserve_work(scan)?;
             if names.windows(2).any(|pair| pair[0] >= pair[1]) {
                 return Err(FrameError::Refused(FrameRefused::WindowOrder));
             }
@@ -355,51 +290,24 @@ pub(crate) fn validate(record: RecordRef<'_>, budget: &mut LocalBudget) -> Resul
 }
 
 /// Validate the entire stream and measure it without allocating (´sig:fframe:write´).
-pub(crate) fn measure(
-    records: &[RecordRef<'_>],
-    budget: &mut LocalBudget,
-) -> Result<FrameSize, FrameError> {
+pub(crate) fn measure(records: &[RecordRef<'_>]) -> Result<FrameSize, FrameError> {
     let count =
         u64::try_from(records.len()).map_err(|_| FrameError::Unable(FrameUnable::Length))?;
     let mut bytes = 0usize;
-    let mut repeated_work = 0usize;
     let mut previous: Option<Key> = None;
-    let stack = std::mem::size_of::<Key>()
-        .checked_add(std::mem::size_of::<FrameSize>())
-        .and_then(|n| n.checked_add(256))
-        .ok_or(FrameError::Unable(FrameUnable::Length))?;
-    budget.reserve_temp(stack)?;
-    let result = (|| {
-        for record in records {
-            let input = supplied_size(*record)?;
-            budget.input(input)?;
-            budget.reserve_work(65)?;
-            let current = key(*record)?;
-            budget.reserve_work(1)?;
-            let body = body_size(*record)?;
-            let value = value_size(*record)?;
-            validate(*record, budget)?;
-            if let Some(last) = previous {
-                budget.reserve_work(65)?;
-                if (current.kind, current.as_bytes()) <= (last.kind, last.as_bytes()) {
-                    return Err(FrameError::Refused(FrameRefused::RecordOrder));
-                }
-            }
-            let sizing_work = sum(current.len, sum(body, 32)?)?;
-            budget.reserve_work(sizing_work)?;
-            // The writer repeats key construction, record inspection and sizing (´conv:fframe:account´).
-            repeated_work = sum(repeated_work, sum(66, sizing_work)?)?;
-            bytes = sum(bytes, sum(1, sum(b_size(current.len)?, b_size(value)?)?)?)?;
-            previous = Some(current);
+    for record in records {
+        let current = key(*record)?;
+        let value = value_size(*record)?;
+        validate(*record)?;
+        if let Some(last) = previous
+            && (current.kind, current.as_bytes()) <= (last.kind, last.as_bytes())
+        {
+            return Err(FrameError::Refused(FrameRefused::RecordOrder));
         }
-        Ok(FrameSize {
-            count,
-            bytes,
-            repeated_work,
-        })
-    })();
-    budget.release_temp(stack);
-    result
+        bytes = sum(bytes, sum(1, sum(b_size(current.len)?, b_size(value)?)?)?)?;
+        previous = Some(current);
+    }
+    Ok(FrameSize { count, bytes })
 }
 
 struct Writer<'a> {
@@ -555,29 +463,10 @@ impl Writer<'_> {
 pub(crate) fn write(
     records: &[RecordRef<'_>],
     destination: &mut [u8],
-    budget: &mut LocalBudget,
 ) -> Result<FrameResult, FrameError> {
-    let measured = measure(records, budget)?;
-    if destination.len() < measured.bytes {
-        return Err(FrameError::Unable(FrameUnable::OutputCapacity {
-            required: measured.bytes,
-        }));
-    }
-    let stack = std::mem::size_of::<Writer<'_>>()
-        .checked_add(std::mem::size_of::<Key>())
-        .and_then(|n| n.checked_add(256))
-        .ok_or(FrameError::Unable(FrameUnable::Length))?;
-    // Reserve the repeated work and every emitted byte (´conv:fframe:account´).
-    let write_work = sum(measured.repeated_work, measured.bytes)?;
-    budget.reserve_temp(stack)?;
-    if let Err(fault) = budget.reserve_work(write_work) {
-        budget.release_temp(stack);
-        return Err(fault.into());
-    }
-    if let Err(fault) = budget.reserve_output(measured.bytes) {
-        budget.release_temp(stack);
-        return Err(fault.into());
-    }
+    let measured = measure(records)?;
+    // The public caller establishes this extent before dispatch (´sig:fframe:write´).
+    assert!(destination.len() >= measured.bytes);
     let mut writer = Writer {
         bytes: destination,
         at: 0,
@@ -585,30 +474,17 @@ pub(crate) fn write(
     for record in records {
         writer.frame(*record);
     }
-    budget.release_temp(stack);
     Ok(completed(measured, writer.at))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::border::{Dimension, LocalCeilings};
-
-    fn budget() -> LocalBudget {
-        LocalBudget::new(LocalCeilings {
-            input_bytes: u64::MAX,
-            work_units: u64::MAX,
-            temporary_bytes: u64::MAX,
-            resident_bytes: u64::MAX,
-            output_bytes: u64::MAX,
-        })
-    }
 
     fn bytes(records: &[RecordRef<'_>]) -> Vec<u8> {
-        let mut meter = budget();
-        let size = measure(records, &mut meter).unwrap();
+        let size = measure(records).unwrap();
         let mut output = vec![0; size.bytes];
-        let result = write(records, &mut output, &mut meter).unwrap();
+        let result = write(records, &mut output).unwrap();
         assert_eq!(
             result,
             FrameResult {
@@ -655,8 +531,7 @@ mod tests {
         let handle_bytes: [u8; 32] = core::array::from_fn(|i| 255 - i as u8);
         let asset = NativeAsset::from_bytes(asset_bytes);
         let handle = TransactionId::from_bytes(handle_bytes);
-        let mut meter = budget();
-        let nine = GrossMagnitude::new(&[0, 9], &mut meter).unwrap();
+        let nine = GrossMagnitude::new(&[0, 9]);
         let records = [
             RecordRef::Gross {
                 asset: &asset,
@@ -868,9 +743,8 @@ mod tests {
         // (´verif:fframe:controls´)
         let asset = NativeAsset::from_bytes([1; 32]);
         let name = [2; 32];
-        let mut budget = budget();
-        let zero = GrossMagnitude::new(&[], &mut budget).unwrap();
-        let one = GrossMagnitude::new(&[1], &mut budget).unwrap();
+        let zero = GrossMagnitude::new(&[]);
+        let one = GrossMagnitude::new(&[1]);
         let valid = RecordRef::Gross {
             asset: &asset,
             total: &one,
@@ -912,7 +786,7 @@ mod tests {
             &[valid, bad_continuity],
         ] {
             assert!(matches!(
-                write(records, &mut destination, &mut budget),
+                write(records, &mut destination),
                 Err(FrameError::Refused(_))
             ));
             assert!(destination.iter().all(|b| *b == 0xa5));
@@ -925,37 +799,8 @@ mod tests {
             valid,
         ];
         assert_eq!(
-            write(&reversed, &mut destination, &mut budget),
+            write(&reversed, &mut destination),
             Err(FrameError::Refused(FrameRefused::RecordOrder))
-        );
-        assert!(destination.iter().all(|b| *b == 0xa5));
-        let short = &mut destination[..10];
-        assert_eq!(
-            write(&[valid], short, &mut budget),
-            Err(FrameError::Unable(FrameUnable::OutputCapacity {
-                required: 59
-            }))
-        );
-        assert!(destination.iter().all(|b| *b == 0xa5));
-        let mut no_work = LocalBudget::new(LocalCeilings {
-            work_units: 0,
-            ..budget.ceilings()
-        });
-        assert_eq!(
-            write(&[valid], &mut destination, &mut no_work),
-            Err(FrameError::Unable(FrameUnable::Meter(
-                MeterFault::Exhausted(Dimension::WorkUnits)
-            )))
-        );
-        let mut no_output = LocalBudget::new(LocalCeilings {
-            output_bytes: 0,
-            ..budget.ceilings()
-        });
-        assert_eq!(
-            write(&[valid], &mut destination, &mut no_output),
-            Err(FrameError::Unable(FrameUnable::Meter(
-                MeterFault::Exhausted(Dimension::OutputBytes)
-            )))
         );
         assert!(destination.iter().all(|b| *b == 0xa5));
         assert_eq!(
@@ -965,7 +810,6 @@ mod tests {
         let measured = FrameSize {
             count: 1,
             bytes: 59,
-            repeated_work: 131,
         };
         assert!(!same_measure(
             FrameResult {

@@ -23,29 +23,20 @@ pub trait WarrantNativeTypes: Sized {
     type PolicyAdmission;
     type VerifierAdmission;
 
-    fn source_equality_work_bound() -> Option<usize>;
     fn same_source(left: &Self::SourceIdentity, right: &Self::SourceIdentity) -> bool;
-    fn native_rules_equality_work_bound() -> Option<usize>;
     fn same_native_rules(
         left: &Self::NativeRulesIdentity,
         right: &Self::NativeRulesIdentity,
     ) -> bool;
-    fn recipe_equality_work_bound() -> Option<usize>;
     fn same_recipe(left: &Self::RecipeIdentity, right: &Self::RecipeIdentity) -> bool;
-    fn program_equality_work_bound() -> Option<usize>;
     fn same_program(left: &Self::ProgramIdentity, right: &Self::ProgramIdentity) -> bool;
-    fn configuration_equality_work_bound() -> Option<usize>;
     fn same_configuration(
         left: &Self::ConfigurationIdentity,
         right: &Self::ConfigurationIdentity,
     ) -> bool;
-    fn constants_equality_work_bound() -> Option<usize>;
     fn same_constants(left: &Self::Constants, right: &Self::Constants) -> bool;
-    fn rule_domain_equality_work_bound() -> Option<usize>;
     fn same_rule_domain(left: &Self::RuleDomain, right: &Self::RuleDomain) -> bool;
-    fn form_equality_work_bound() -> Option<usize>;
     fn same_form(left: &Self::Form, right: &Self::Form) -> bool;
-    fn constructor_bounds_equality_work_bound() -> Option<usize>;
     fn same_constructor_bounds(
         left: &Self::ConstructorBounds,
         right: &Self::ConstructorBounds,
@@ -192,18 +183,7 @@ pub struct VerificationReport<'a, N: WarrantNativeTypes> {
     pub remaining_assumptions: &'a [N::AssumptionSubject],
 }
 
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub struct VerifierCallCharge {
-    pub input_bytes: usize,
-    pub work_units: usize,
-    pub temporary_bytes: usize,
-    pub resident_bytes: usize,
-    pub output_bytes: usize,
-}
-
 pub trait RealizationVerifier: WarrantNativeTypes {
-    fn call_charge() -> Option<VerifierCallCharge>;
-
     fn open<'a>(
         &'a mut self,
         item: &'a EvidenceItem<'a, Self>,
