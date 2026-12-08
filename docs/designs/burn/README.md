@@ -1,6 +1,6 @@
 # Preparing a payment component · `plan:bdesign:set`
 
-**Preamble (An output within a complete transaction)** · `pref:bdesign:subject` A burn names a token without spending its unit or obtaining its controller's permission. Its constructor must instead account for the payment asset, its funding and the transaction that carries it. This design realizes (`def:burnmake:scope`) through a component shared by standalone and surrounding operations, without turning construction into the reading of a contribution (`cav:burnbuild:counting`).
+**Preamble (An output within a complete transaction)** · `pref:bdesign:subject` A burn carries an opaque target value without requiring a token association or obtaining any target controller's permission. Its constructor must instead account for the payment asset, its funding and the transaction that carries it. This design realizes (`def:burnmake:scope`) through a component shared by standalone and surrounding operations, without turning construction into the reading of a contribution (`cav:burnbuild:counting`).
 
 **Argument (A separate design home)** · `arg:bdesign:home` docs/designs/burn/ holds README.md, component.md and attempts.md. Payment preparation has a subject of its own even when a token or marker operation carries it; placing it under either operation would hide the standalone case and the other consumer. This continues (`dec:burnmake:home`) and (`dec:practice:design-homes`), while sharing the existing coordinator and handle component rather than copying their lifecycles (`reg:bdesign:placement`).
 
