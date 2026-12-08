@@ -11,7 +11,7 @@
 |Gross|scope, movement, burn name|accumulated exact total|producer; token amount lookup|
 |Token|scope, movement, asset|supported frontier, current window, gap endpoints|producer; model lookup|
 |Gap|scope, movement, asset, handle|neighbours and attached window|producer|
-|Window|scope, window identity|ordered set-name list|producer; delivery; reading preparation|
+|Window|scope, window identity|sorted distinct raw set-name vector; owned storage follows (`dec:ostate:maps`)|producer; delivery; reading preparation|
 |KeySet|public name, with movement association|exact bytes|delivery; reading preparation|
 |Movement|scope, raw transaction identifier|parent, digest, completion extent and publication bindings|navigation; guard; resumption|
 |Staging|scope, movement, attempt, ordinal|complete logical record and validation state|completing producer|
