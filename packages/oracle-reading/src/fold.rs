@@ -1,7 +1,5 @@
 //! Atomic plain-value fold (´def:rvalues:fold-state´) (´alg:rvalues:fold´).
 
-use std::collections::BTreeMap;
-
 use oracle_reading_types::{
     CommitmentWord, EntryValues, GrossAmount, Increment, KeySetName, NewRow, OriginValues,
     Replacement, TokenAsset,
@@ -10,10 +8,20 @@ use oracle_reading_types::{
 use crate::amount::{self, AmountOwned};
 use crate::storage::{copy_slice, reserve_exact};
 
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct FoldRow {
     gross: AmountOwned,
     sets: Vec<KeySetName>,
+}
+
+impl Clone for FoldRow {
+    fn clone(&self) -> Self {
+        // (´alg:rvalues:fold´) Both nested values take fallible destination reservations.
+        Self {
+            gross: self.gross.clone(),
+            sets: copy_slice(&self.sets),
+        }
+    }
 }
 
 impl FoldRow {
@@ -28,7 +36,7 @@ impl FoldRow {
 
 #[derive(Debug)]
 pub struct FoldState {
-    rows: BTreeMap<TokenAsset, FoldRow>,
+    rows: Vec<(TokenAsset, FoldRow)>,
     word: CommitmentWord,
 }
 
@@ -80,6 +88,12 @@ struct ReplacementPatch {
     sets: Vec<KeySetName>,
 }
 
+struct ChangedPatch {
+    asset: TokenAsset,
+    amount: Option<AmountOwned>,
+    sets: Option<Vec<KeySetName>>,
+}
+
 fn refused(reason: RefusedChange) -> FoldFault {
     FoldFault {
         kind: FoldFaultKind::Refused(reason),
@@ -116,28 +130,58 @@ fn scan_rows(rows: &[NewRow<'_>]) -> Result<(), FoldFault> {
     Ok(())
 }
 
+fn first_repeat(positions: &mut [(TokenAsset, usize)]) -> Option<usize> {
+    // (´alg:rvalues:fold´) Group by raw key, but select the earliest repeated source position.
+    positions.sort_unstable_by(|a, b| a.0.cmp(&b.0).then(a.1.cmp(&b.1)));
+    positions
+        .windows(2)
+        .filter(|pair| pair[0].0 == pair[1].0)
+        .map(|pair| pair[1].1)
+        .min()
+}
+
 fn scan_increments(rows: &[Increment<'_>]) -> Result<(), FoldFault> {
+    let mut positions = Vec::new();
+    reserve_exact(&mut positions, rows.len());
+    let mut zero = None;
     for (index, row) in rows.iter().enumerate() {
-        if rows[..index].iter().any(|prior| prior.asset == row.asset) {
-            return Err(refused(RefusedChange::DuplicateChange));
-        }
+        positions.push((row.asset, index));
         if amount::is_zero(row.amount.amount()) {
-            return Err(refused(RefusedChange::ZeroIncrement));
+            zero = Some(index);
+            break;
         }
     }
-    Ok(())
+    let duplicate = first_repeat(&mut positions);
+    match (duplicate, zero) {
+        (Some(repeat), Some(zero)) if repeat <= zero => {
+            Err(refused(RefusedChange::DuplicateChange))
+        }
+        (_, Some(_)) => Err(refused(RefusedChange::ZeroIncrement)),
+        (Some(_), None) => Err(refused(RefusedChange::DuplicateChange)),
+        (None, None) => Ok(()),
+    }
 }
 
 fn scan_replacements(rows: &[Replacement<'_>]) -> Result<(), FoldFault> {
+    let mut positions = Vec::new();
+    reserve_exact(&mut positions, rows.len());
+    let mut invalid = None;
     for (index, row) in rows.iter().enumerate() {
         if !ordered_sets(row.sets) {
-            return Err(refused(RefusedChange::SetOrder));
+            invalid = Some(index);
+            break;
         }
-        if rows[..index].iter().any(|prior| prior.asset == row.asset) {
-            return Err(refused(RefusedChange::DuplicateChange));
-        }
+        positions.push((row.asset, index));
     }
-    Ok(())
+    let duplicate = first_repeat(&mut positions);
+    match (duplicate, invalid) {
+        (Some(repeat), Some(invalid)) if repeat < invalid => {
+            Err(refused(RefusedChange::DuplicateChange))
+        }
+        (_, Some(_)) => Err(refused(RefusedChange::SetOrder)),
+        (Some(_), None) => Err(refused(RefusedChange::DuplicateChange)),
+        (None, None) => Ok(()),
+    }
 }
 
 impl FoldState {
@@ -150,16 +194,19 @@ impl FoldState {
             return Err(refused(RefusedChange::EmptyOrigin));
         }
         scan_rows(origin.new_rows)?;
-        let mut rows = BTreeMap::new();
+        let mut rows = Vec::new();
+        reserve_exact(&mut rows, origin.new_rows.len());
         for row in origin.new_rows {
-            rows.insert(
+            rows.push((
                 row.asset,
                 FoldRow {
                     gross: AmountOwned::from_ref(row.gross.amount()),
                     sets: copy_slice(row.sets),
                 },
-            );
+            ));
         }
+        // (´def:rvalues:fold-state´) Display order was checked before raw-order normalization.
+        rows.sort_unstable_by_key(|row| row.0);
         Ok(Self {
             rows,
             word: origin.word,
@@ -171,14 +218,17 @@ impl FoldState {
     }
 
     pub fn row(&self, asset: TokenAsset) -> FoldView<'_> {
-        match self.rows.get(&asset) {
-            Some(row) => FoldView::Present(row),
-            None => FoldView::Absent(asset),
-        }
+        self.row_index(asset)
+            .map(|index| FoldView::Present(&self.rows[index].1))
+            .unwrap_or(FoldView::Absent(asset))
     }
 
     pub fn rows(&self) -> impl Iterator<Item = (TokenAsset, &FoldRow)> {
         self.rows.iter().map(|(asset, row)| (*asset, row))
+    }
+
+    fn row_index(&self, asset: TokenAsset) -> Option<usize> {
+        self.rows.binary_search_by(|(key, _)| key.cmp(&asset)).ok()
     }
 
     pub fn apply_entry(&mut self, entry: &EntryValues<'_>) -> Result<Applied, FoldFault> {
@@ -189,29 +239,35 @@ impl FoldState {
         scan_rows(entry.new_rows)?;
         scan_increments(entry.increments)?;
         scan_replacements(entry.replacements)?;
+        let changed_len = entry
+            .increments
+            .len()
+            .checked_add(entry.replacements.len())
+            .unwrap_or_else(|| panic!("unable to allocate more memory"));
+        let mut changed_assets = Vec::new();
+        reserve_exact(&mut changed_assets, changed_len);
+        for row in entry.increments {
+            changed_assets.push(row.asset);
+        }
+        for row in entry.replacements {
+            changed_assets.push(row.asset);
+        }
+        changed_assets.sort_unstable();
         for row in entry.new_rows {
-            if self.rows.contains_key(&row.asset) {
+            if self.row_index(row.asset).is_some() {
                 return Err(refused(RefusedChange::NewAlreadyPresent));
             }
-            if entry
-                .increments
-                .iter()
-                .any(|change| change.asset == row.asset)
-                || entry
-                    .replacements
-                    .iter()
-                    .any(|change| change.asset == row.asset)
-            {
+            if changed_assets.binary_search(&row.asset).is_ok() {
                 return Err(refused(RefusedChange::NewOverlapsOldChange));
             }
         }
         for row in entry.increments {
-            if !self.rows.contains_key(&row.asset) {
+            if self.row_index(row.asset).is_none() {
                 return Err(refused(RefusedChange::MissingOldAsset));
             }
         }
         for row in entry.replacements {
-            match self.rows.get(&row.asset) {
+            match self.row_index(row.asset).map(|index| &self.rows[index].1) {
                 None => return Err(refused(RefusedChange::MissingOldAsset)),
                 Some(old) if old.sets == row.sets => {
                     return Err(refused(RefusedChange::UnchangedReplacement));
@@ -232,15 +288,17 @@ impl FoldState {
                 },
             });
         }
+        new_rows.sort_unstable_by_key(|row| row.asset);
         let mut increments = Vec::new();
         reserve_exact(&mut increments, entry.increments.len());
         for row in entry.increments {
-            let old = &self.rows[&row.asset];
+            let old = &self.rows[self.row_index(row.asset).expect("validated old asset")].1;
             increments.push(IncrementPatch {
                 asset: row.asset,
                 amount: amount::add(old.gross.as_ref(), row.amount.amount()),
             });
         }
+        increments.sort_unstable_by_key(|row| row.asset);
         let mut replacements = Vec::new();
         reserve_exact(&mut replacements, entry.replacements.len());
         for row in entry.replacements {
@@ -249,24 +307,60 @@ impl FoldState {
                 sets: copy_slice(row.sets),
             });
         }
+        replacements.sort_unstable_by_key(|row| row.asset);
 
-        // (´req:oracleanswers:atomic-fold´) No semantic refusal remains after the first mutation.
-        // Ordered-map insertion still has the unresolved allocation path in (´cav:rvalues:allocation´).
+        let mut changed = Vec::new();
+        reserve_exact(&mut changed, changed_len);
+        let mut amounts = increments.into_iter().peekable();
+        let mut sets = replacements.into_iter().peekable();
+        while amounts.peek().is_some() || sets.peek().is_some() {
+            let next_amount = amounts.peek().map(|patch| patch.asset);
+            let next_sets = sets.peek().map(|patch| patch.asset);
+            let asset = match (next_amount, next_sets) {
+                (Some(a), Some(b)) => a.min(b),
+                (Some(a), None) => a,
+                (None, Some(b)) => b,
+                (None, None) => unreachable!("nonempty patch batch"),
+            };
+            changed.push(ChangedPatch {
+                asset,
+                amount: (next_amount == Some(asset)).then(|| amounts.next().unwrap().amount),
+                sets: (next_sets == Some(asset)).then(|| sets.next().unwrap().sets),
+            });
+        }
+
+        // (´alg:rvalues:fold´) The complete destination and every nested copy precede installation.
+        let merged_len = self
+            .rows
+            .len()
+            .checked_add(new_rows.len())
+            .unwrap_or_else(|| panic!("unable to allocate more memory"));
+        let mut merged = Vec::new();
+        reserve_exact(&mut merged, merged_len);
+        let mut new_rows = new_rows.into_iter().peekable();
+        let mut changed = changed.into_iter().peekable();
+        for (asset, old) in &self.rows {
+            while new_rows.peek().is_some_and(|patch| patch.asset < *asset) {
+                let patch = new_rows.next().expect("peeked new row");
+                merged.push((patch.asset, patch.row));
+            }
+            let mut row = old.clone();
+            if changed.peek().is_some_and(|patch| patch.asset == *asset) {
+                let patch = changed.next().expect("peeked old change");
+                if let Some(amount) = patch.amount {
+                    row.gross = amount;
+                }
+                if let Some(sets) = patch.sets {
+                    row.sets = sets;
+                }
+            }
+            merged.push((*asset, row));
+        }
         for patch in new_rows {
-            self.rows.insert(patch.asset, patch.row);
+            merged.push((patch.asset, patch.row));
         }
-        for patch in increments {
-            self.rows
-                .get_mut(&patch.asset)
-                .expect("validated old asset")
-                .gross = patch.amount;
-        }
-        for patch in replacements {
-            self.rows
-                .get_mut(&patch.asset)
-                .expect("validated old asset")
-                .sets = patch.sets;
-        }
+        // (´req:oracleanswers:atomic-fold´) Swapping rows and word requires no allocation.
+        self.rows = merged;
         self.word = entry.word;
         Ok(Applied)
     }
@@ -480,6 +574,43 @@ mod tests {
         })
         .unwrap();
         assert_eq!(fold.word(), word(3));
+
+        // (´verif:rvalues:fold´) Supplied display order is checked, then raw order is lent.
+        let display_first = TokenAsset::from_bytes({
+            let mut bytes = [0; 32];
+            bytes[0] = 1;
+            bytes
+        });
+        let display_second = asset(1);
+        let display_rows = [
+            NewRow {
+                asset: display_first,
+                gross: GrossAmount::from_magnitude(&[1]),
+                sets: &[],
+            },
+            NewRow {
+                asset: display_second,
+                gross: GrossAmount::from_magnitude(&[2]),
+                sets: &[],
+            },
+        ];
+        let raw_fold = FoldState::from_origin(&OriginValues {
+            word: word(0),
+            new_rows: &display_rows,
+        })
+        .unwrap();
+        assert_eq!(
+            raw_fold.rows().map(|(asset, _)| asset).collect::<Vec<_>>(),
+            [display_second, display_first]
+        );
+        assert_eq!(
+            FoldState::from_origin(&OriginValues {
+                word: word(0),
+                new_rows: &[display_rows[1], display_rows[0]],
+            })
+            .map(|_| ()),
+            Err(refused(RefusedChange::Order))
+        );
     }
 
     /// ´test:unit:fold-reservation-panic-keeps-state´
@@ -521,5 +652,49 @@ mod tests {
             panic!("origin row remains")
         };
         assert_eq!(row.gross().amount().magnitude(), &[7]);
+
+        // (´verif:rvalues:resources´) Fail a nested copy after the replacement was prepared.
+        let second = [NewRow {
+            asset: asset(2),
+            gross: GrossAmount::from_magnitude(&[3]),
+            sets: &[set(1)],
+        }];
+        fold.apply_entry(&EntryValues {
+            word: word(1),
+            new_rows: &second,
+            increments: &[],
+            replacements: &[],
+        })
+        .unwrap();
+        let replacement = EntryValues {
+            word: word(2),
+            new_rows: &[],
+            increments: &[],
+            replacements: &[Replacement {
+                asset: asset(2),
+                sets: &[set(2)],
+            }],
+        };
+        crate::storage::fail_after(Some(10));
+        let failed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            fold.apply_entry(&replacement)
+        }));
+        crate::storage::fail_after(None);
+        assert_eq!(
+            failed
+                .expect_err("nested reservation must panic")
+                .downcast_ref::<&str>(),
+            Some(&"unable to allocate more memory")
+        );
+        assert_eq!(fold.word(), word(1));
+        assert_eq!(
+            fold.rows().map(|(asset, _)| asset).collect::<Vec<_>>(),
+            [asset(1), asset(2)]
+        );
+        let FoldView::Present(row) = fold.row(asset(2)) else {
+            panic!("second row remains")
+        };
+        assert_eq!(row.gross().amount().magnitude(), &[3]);
+        assert_eq!(row.sets(), &[set(1)]);
     }
 }

@@ -10,14 +10,21 @@ pub(crate) fn fail_after(count: Option<usize>) {
     FAIL_AFTER.with(|state| state.set(count));
 }
 
-pub(crate) fn reserve_exact<T>(destination: &mut Vec<T>, additional: usize) {
+fn checked_layout<T>(destination: &[T], additional: usize) {
     // (´req:oborder:allocation´) Conversion of either size failure or reserve failure is explicit.
-    if additional
+    let required = destination
+        .len()
+        .checked_add(additional)
+        .unwrap_or_else(|| panic!("unable to allocate more memory"));
+    if required
         .checked_mul(core::mem::size_of::<T>())
         .is_none_or(|bytes| bytes > isize::MAX as usize)
     {
         panic!("unable to allocate more memory");
     }
+}
+
+fn injected_failure() -> bool {
     #[cfg(test)]
     let injected = FAIL_AFTER.with(|state| match state.get() {
         Some(0) => true,
@@ -29,10 +36,26 @@ pub(crate) fn reserve_exact<T>(destination: &mut Vec<T>, additional: usize) {
     });
     #[cfg(not(test))]
     let injected = false;
-    let result = if injected {
+    injected
+}
+
+pub(crate) fn reserve_exact<T>(destination: &mut Vec<T>, additional: usize) {
+    checked_layout(destination, additional);
+    let result = if injected_failure() {
         Err(())
     } else {
         destination.try_reserve_exact(additional).map_err(|_| ())
+    };
+    result.unwrap_or_else(|_| panic!("unable to allocate more memory"));
+}
+
+pub(crate) fn reserve<T>(destination: &mut Vec<T>, additional: usize) {
+    // (´cav:rvalues:allocation´) Unknown-length private batches reserve on each destination.
+    checked_layout(destination, additional);
+    let result = if injected_failure() {
+        Err(())
+    } else {
+        destination.try_reserve(additional).map_err(|_| ())
     };
     result.unwrap_or_else(|_| panic!("unable to allocate more memory"));
 }

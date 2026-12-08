@@ -1,7 +1,6 @@
 //! Four comparisons over one prepared subject (´sig:rcompare:compare´).
 
 use core::cmp::Ordering;
-use std::collections::BTreeMap;
 
 use oracle_reading_types::{
     ActorName, CommitmentWord, Operands, PositionInput, RootName, TokenAsset,
@@ -147,17 +146,20 @@ fn authority<B>(prepared: &mut Prepared<'_, '_, B>) -> bool {
 }
 
 fn naming<B>(prepared: &Prepared<'_, '_, B>) -> bool {
-    let mut authors = BTreeMap::<TokenAsset, ActorName>::new();
+    // (´sig:rcompare:naming´) Build the whole reverse-name batch before comparison.
+    let mut authors = Vec::<(TokenAsset, ActorName)>::new();
+    reserve_exact(&mut authors, prepared.acts.iter().count());
     let mut holds = true;
     for author in prepared.acts.values().copied() {
         let asset = prepared.openings[&author];
         if prepared.rows.get(&asset).copied().flatten().is_none() {
             holds = false;
         }
-        if authors
-            .insert(asset, author)
-            .is_some_and(|prior| prior != author)
-        {
+        authors.push((asset, author));
+    }
+    authors.sort_unstable_by(|a, b| a.0.cmp(&b.0).then(a.1.cmp(&b.1)));
+    for pair in authors.windows(2) {
+        if pair[0].0 == pair[1].0 && pair[0].1 != pair[1].1 {
             holds = false;
         }
     }
@@ -423,6 +425,56 @@ mod tests {
             (true, true, true, false)
         );
 
+        // (´verif:rcompare:predicates´) One author may own several acts; an unused opening is outside naming.
+        let repeated_author_acts = [
+            old,
+            Act {
+                id: ActId::from_bytes(bytes(4)),
+                author: x,
+            },
+        ];
+        let same_author = Operands {
+            a: &repeated_author_acts,
+            openings: &alias_openings,
+            ..operands
+        };
+        assert!(compared(&same_author, &position).naming());
+
+        // (´verif:rcompare:membership´) Authority reaches several run levels and reuses a question.
+        let last_word = DeclaredWord::from_bytes(bytes(9));
+        let many_words: [_; 9] =
+            core::array::from_fn(|i| DeclaredWord::from_bytes(bytes(i as u8 + 1)));
+        let another_new = Act {
+            id: ActId::from_bytes(bytes(5)),
+            author: y,
+        };
+        let many_acts = [old, new, another_new];
+        let many_word_rows = [
+            ActWords {
+                act: new.id,
+                words: &many_words,
+            },
+            ActWords {
+                act: another_new.id,
+                words: &[last_word],
+            },
+        ];
+        let many_operands = Operands {
+            q: &many_acts,
+            words: &many_word_rows,
+            ..operands
+        };
+        let many_sets = [NamedWords {
+            name: s,
+            words: &[last_word],
+        }];
+        let many_position = PositionInput::Proposed {
+            rows: &rows,
+            sets: &many_sets,
+            proposed_word: CommitmentWord::from_bytes(bytes(1)),
+        };
+        assert!(compared(&many_operands, &many_position).authority());
+
         let no_new = Operands {
             q: &a_list,
             words: &[],
@@ -572,6 +624,16 @@ mod tests {
         let panic = failed.expect_err("reservation failure must panic");
         assert_eq!(
             panic.downcast_ref::<&str>(),
+            Some(&"unable to allocate more memory")
+        );
+        // (´verif:rvalues:resources´) A later index reservation fails after earlier phases complete.
+        crate::storage::fail_after(Some(10));
+        let failed = std::panic::catch_unwind(|| read(&operands, &position, &()));
+        crate::storage::fail_after(None);
+        assert_eq!(
+            failed
+                .expect_err("later index reservation must panic")
+                .downcast_ref::<&str>(),
             Some(&"unable to allocate more memory")
         );
     }

@@ -1,7 +1,5 @@
 //! Complete supplied-subject preparation (´sig:rvalues:prepare´) (´alg:rvalues:prepare´).
 
-use std::collections::{BTreeMap, BTreeSet};
-
 use oracle_reading_types::{
     Act, ActId, ActorName, CommitmentWord, Coordinate, DeclaredWord, KeySetName, NewRow, Operands,
     PositionInput, TokenAsset,
@@ -9,6 +7,43 @@ use oracle_reading_types::{
 
 use crate::amount;
 use crate::storage::reserve_exact;
+
+pub(crate) struct SortedIndex<K, V> {
+    entries: Vec<(K, V)>,
+}
+
+impl<K: Ord, V> SortedIndex<K, V> {
+    fn from_entries(entries: Vec<(K, V)>) -> Self {
+        Self { entries }
+    }
+
+    pub(crate) fn get(&self, key: &K) -> Option<&V> {
+        self.entries
+            .binary_search_by(|(candidate, _)| candidate.cmp(key))
+            .ok()
+            .map(|index| &self.entries[index].1)
+    }
+
+    pub(crate) fn contains_key(&self, key: &K) -> bool {
+        self.get(key).is_some()
+    }
+
+    pub(crate) fn values(&self) -> impl Iterator<Item = &V> {
+        self.entries.iter().map(|(_, value)| value)
+    }
+
+    pub(crate) fn iter(&self) -> impl Iterator<Item = &(K, V)> {
+        self.entries.iter()
+    }
+}
+
+impl<K: Ord, V> core::ops::Index<&K> for SortedIndex<K, V> {
+    type Output = V;
+
+    fn index(&self, key: &K) -> &Self::Output {
+        self.get(key).expect("validated index key")
+    }
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum RefusedOperand {
@@ -41,14 +76,241 @@ pub(crate) struct Prepared<'a, 'b, B> {
     pub(crate) _position: &'b PositionInput<'a>,
     pub(crate) _basis: &'b B,
     pub(crate) word: CommitmentWord,
-    pub(crate) openings: BTreeMap<ActorName, TokenAsset>,
-    pub(crate) acts: BTreeMap<ActId, ActorName>,
+    pub(crate) openings: SortedIndex<ActorName, TokenAsset>,
+    pub(crate) acts: SortedIndex<ActId, ActorName>,
     pub(crate) new_acts: Vec<Act>,
-    pub(crate) rows: BTreeMap<TokenAsset, Option<&'a NewRow<'a>>>,
-    pub(crate) _sets: BTreeMap<KeySetName, &'a [DeclaredWord]>,
-    pub(crate) incidence: BTreeMap<DeclaredWord, Vec<KeySetName>>,
-    pub(crate) words: BTreeMap<ActId, BTreeSet<DeclaredWord>>,
-    pub(crate) memo: BTreeMap<(TokenAsset, DeclaredWord), bool>,
+    pub(crate) rows: SortedIndex<TokenAsset, Option<&'a NewRow<'a>>>,
+    pub(crate) _sets: SortedIndex<KeySetName, &'a [DeclaredWord]>,
+    pub(crate) incidence: SortedIndex<DeclaredWord, Vec<KeySetName>>,
+    pub(crate) words: SortedIndex<ActId, Vec<DeclaredWord>>,
+    pub(crate) memo: Vec<Vec<((TokenAsset, DeclaredWord), bool)>>,
+}
+
+fn normalize<K: Copy + Ord, V: Copy>(
+    mut pairs: Vec<(K, usize, V)>,
+    same: impl Fn(V, V) -> bool,
+) -> (SortedIndex<K, V>, Option<(usize, K)>) {
+    // (´alg:rvalues:prepare´) Sort a completed phase by key and source position.
+    pairs.sort_unstable_by(|a, b| a.0.cmp(&b.0).then(a.1.cmp(&b.1)));
+    let mut entries = Vec::new();
+    reserve_exact(&mut entries, pairs.len());
+    let mut first_conflict = None;
+    for (key, position, value) in pairs {
+        if let Some((previous_key, previous_value)) = entries.last()
+            && *previous_key == key
+        {
+            if !same(*previous_value, value)
+                && first_conflict.is_none_or(|(earlier, _)| position < earlier)
+            {
+                first_conflict = Some((position, key));
+            }
+        } else {
+            entries.push((key, value));
+        }
+    }
+    (SortedIndex::from_entries(entries), first_conflict)
+}
+
+fn failed(reason: RefusedOperand) -> PreparationFault {
+    PreparationFault::Refused(reason)
+}
+
+fn first_new_acts(a: &[Act], q: &[Act]) -> Vec<Act> {
+    let mut old_ids = Vec::new();
+    reserve_exact(&mut old_ids, a.len());
+    for act in a {
+        old_ids.push(act.id);
+    }
+    old_ids.sort_unstable();
+    old_ids.dedup();
+    let mut candidates = Vec::new();
+    reserve_exact(&mut candidates, q.len());
+    for (position, act) in q.iter().enumerate() {
+        candidates.push((act.id, position, *act));
+    }
+    candidates.sort_unstable_by(|left, right| left.0.cmp(&right.0).then(left.1.cmp(&right.1)));
+    let mut ordered = Vec::new();
+    reserve_exact(&mut ordered, q.len());
+    let mut previous = None;
+    for (id, position, act) in candidates {
+        if previous != Some(id) && old_ids.binary_search(&id).is_err() {
+            ordered.push((position, act));
+        }
+        previous = Some(id);
+    }
+    ordered.sort_unstable_by_key(|(position, _)| *position);
+    let mut result = Vec::new();
+    reserve_exact(&mut result, ordered.len());
+    for (_, act) in ordered {
+        result.push(act);
+    }
+    result
+}
+
+fn opening_index(
+    operands: &Operands<'_>,
+) -> Result<SortedIndex<ActorName, TokenAsset>, PreparationFault> {
+    let mut pairs = Vec::new();
+    reserve_exact(&mut pairs, operands.openings.len());
+    for (position, opening) in operands.openings.iter().enumerate() {
+        pairs.push((opening.author, position, opening.asset));
+    }
+    let (index, conflict) = normalize(pairs, |a, b| a == b);
+    if let Some((_, author)) = conflict {
+        return Err(failed(RefusedOperand::ConflictingOpening(author)));
+    }
+    Ok(index)
+}
+
+fn act_index(operands: &Operands<'_>) -> Result<SortedIndex<ActId, ActorName>, PreparationFault> {
+    let length = operands
+        .a
+        .len()
+        .checked_add(operands.q.len())
+        .unwrap_or_else(|| panic!("unable to allocate more memory"));
+    let mut pairs = Vec::new();
+    reserve_exact(&mut pairs, length);
+    for (position, act) in operands.a.iter().chain(operands.q.iter()).enumerate() {
+        pairs.push((act.id, position, act.author));
+    }
+    let (index, conflict) = normalize(pairs, |a, b| a == b);
+    if let Some((_, id)) = conflict {
+        return Err(failed(RefusedOperand::ConflictingAct(id)));
+    }
+    Ok(index)
+}
+
+fn word_index(
+    operands: &Operands<'_>,
+) -> Result<SortedIndex<ActId, Vec<DeclaredWord>>, PreparationFault> {
+    let mut pairs = Vec::new();
+    reserve_exact(&mut pairs, operands.words.len());
+    for (position, row) in operands.words.iter().enumerate() {
+        let mut words = crate::storage::copy_slice(row.words);
+        words.sort_unstable();
+        words.dedup();
+        pairs.push((row.act, position, words));
+    }
+    pairs.sort_unstable_by(|a, b| a.0.cmp(&b.0).then(a.1.cmp(&b.1)));
+    let mut entries = Vec::new();
+    reserve_exact(&mut entries, pairs.len());
+    let mut conflict = None;
+    for (act, position, value) in pairs {
+        if let Some((old_act, old_value)) = entries.last()
+            && *old_act == act
+        {
+            if old_value != &value && conflict.is_none_or(|(earlier, _)| position < earlier) {
+                conflict = Some((position, act));
+            }
+        } else {
+            entries.push((act, value));
+        }
+    }
+    if let Some((_, act)) = conflict {
+        return Err(failed(RefusedOperand::ConflictingWords(act)));
+    }
+    Ok(SortedIndex::from_entries(entries))
+}
+
+fn row_index<'a>(
+    coordinates: &'a [Coordinate<'a>],
+) -> Result<SortedIndex<TokenAsset, Option<&'a NewRow<'a>>>, PreparationFault> {
+    let mut pairs = Vec::new();
+    reserve_exact(&mut pairs, coordinates.len());
+    let mut invalid = None;
+    for (position, coordinate) in coordinates.iter().enumerate() {
+        let asset = coordinate.asset();
+        let value = match coordinate {
+            Coordinate::Absent(_) => None,
+            Coordinate::Present(row) => {
+                if !row.sets.windows(2).all(|pair| pair[0] < pair[1]) {
+                    invalid = Some((position, RefusedOperand::InvalidSetOrder(row.sets[0])));
+                    break;
+                }
+                Some(row)
+            }
+        };
+        pairs.push((asset, position, value));
+    }
+    let (index, conflict) = normalize(pairs, |a: Option<&NewRow<'_>>, b| match (a, b) {
+        (None, None) => true,
+        (Some(a), Some(b)) => {
+            a.sets == b.sets && amount::compare(a.gross.amount(), b.gross.amount()).is_eq()
+        }
+        _ => false,
+    });
+    if let Some((position, asset)) = conflict
+        && invalid.is_none_or(|(later, _)| position < later)
+    {
+        return Err(failed(RefusedOperand::ConflictingCoordinate(asset)));
+    }
+    if let Some((_, reason)) = invalid {
+        return Err(failed(reason));
+    }
+    Ok(index)
+}
+
+fn set_index<'a>(
+    named: &'a [oracle_reading_types::NamedWords<'a>],
+) -> Result<SortedIndex<KeySetName, &'a [DeclaredWord]>, PreparationFault> {
+    let mut pairs = Vec::new();
+    reserve_exact(&mut pairs, named.len());
+    let mut invalid = None;
+    for (position, row) in named.iter().enumerate() {
+        if row.words.is_empty() || !row.words.windows(2).all(|pair| pair[0] < pair[1]) {
+            invalid = Some((position, RefusedOperand::InvalidSetOrder(row.name)));
+            break;
+        }
+        pairs.push((row.name, position, row.words));
+    }
+    let (index, conflict) = normalize(pairs, |a, b| a == b);
+    if let Some((position, name)) = conflict
+        && invalid.is_none_or(|(later, _)| position < later)
+    {
+        return Err(failed(RefusedOperand::ConflictingSet(name)));
+    }
+    if let Some((_, reason)) = invalid {
+        return Err(failed(reason));
+    }
+    Ok(index)
+}
+
+fn incidence_index(
+    sets: &SortedIndex<KeySetName, &[DeclaredWord]>,
+) -> SortedIndex<DeclaredWord, Vec<KeySetName>> {
+    // (´alg:rvalues:prepare´) Gather and group one complete word/name batch.
+    let mut count = 0usize;
+    for (_, words) in sets.iter() {
+        count = count
+            .checked_add(words.len())
+            .unwrap_or_else(|| panic!("unable to allocate more memory"));
+    }
+    let mut pairs = Vec::new();
+    reserve_exact(&mut pairs, count);
+    for (name, words) in sets.iter() {
+        for word in *words {
+            pairs.push((*word, *name));
+        }
+    }
+    pairs.sort_unstable_by(|a, b| a.0.cmp(&b.0).then(a.1.cmp(&b.1)));
+    let mut entries = Vec::new();
+    reserve_exact(&mut entries, pairs.len());
+    let mut first = 0usize;
+    while first < pairs.len() {
+        let word = pairs[first].0;
+        let mut end = first + 1;
+        while end < pairs.len() && pairs[end].0 == word {
+            end += 1;
+        }
+        let mut names = Vec::new();
+        reserve_exact(&mut names, end - first);
+        for (_, name) in &pairs[first..end] {
+            names.push(*name);
+        }
+        entries.push((word, names));
+        first = end;
+    }
+    SortedIndex::from_entries(entries)
 }
 
 pub(crate) fn prepare<'a, 'b, B>(
@@ -63,41 +325,9 @@ pub(crate) fn prepare<'a, 'b, B>(
         _ => position.selected().expect("selected position has values"),
     };
 
-    let mut openings = BTreeMap::new();
-    for opening in operands.openings {
-        if openings
-            .insert(opening.author, opening.asset)
-            .is_some_and(|existing| existing != opening.asset)
-        {
-            return Err(PreparationFault::Refused(
-                RefusedOperand::ConflictingOpening(opening.author),
-            ));
-        }
-    }
-    let mut acts = BTreeMap::new();
-    for act in operands.a {
-        if acts
-            .insert(act.id, act.author)
-            .is_some_and(|existing| existing != act.author)
-        {
-            return Err(PreparationFault::Refused(RefusedOperand::ConflictingAct(
-                act.id,
-            )));
-        }
-    }
-    let mut new_acts = Vec::new();
-    reserve_exact(&mut new_acts, operands.q.len());
-    for act in operands.q {
-        let previous = acts.insert(act.id, act.author);
-        if previous.is_some_and(|existing| existing != act.author) {
-            return Err(PreparationFault::Refused(RefusedOperand::ConflictingAct(
-                act.id,
-            )));
-        }
-        if previous.is_none() {
-            new_acts.push(*act);
-        }
-    }
+    let openings = opening_index(operands)?;
+    let acts = act_index(operands)?;
+    let new_acts = first_new_acts(operands.a, operands.q);
     for author in operands
         .frame
         .iter()
@@ -106,67 +336,18 @@ pub(crate) fn prepare<'a, 'b, B>(
         .chain(new_acts.iter().map(|act| act.author))
     {
         if !openings.contains_key(&author) {
-            return Err(PreparationFault::Refused(RefusedOperand::MissingOpening(
-                author,
-            )));
+            return Err(failed(RefusedOperand::MissingOpening(author)));
         }
     }
 
-    let mut words = BTreeMap::<ActId, BTreeSet<DeclaredWord>>::new();
-    for row in operands.words {
-        let mut value = BTreeSet::new();
-        for word in row.words {
-            value.insert(*word);
-        }
-        match words.get(&row.act) {
-            Some(existing) if existing != &value => {
-                return Err(PreparationFault::Refused(RefusedOperand::ConflictingWords(
-                    row.act,
-                )));
-            }
-            Some(_) => {}
-            None => {
-                words.insert(row.act, value);
-            }
-        }
-    }
+    let words = word_index(operands)?;
     for act in &new_acts {
         if !words.contains_key(&act.id) {
-            return Err(PreparationFault::Refused(RefusedOperand::MissingWords(
-                act.id,
-            )));
+            return Err(failed(RefusedOperand::MissingWords(act.id)));
         }
     }
 
-    let mut rows = BTreeMap::new();
-    for coordinate in coordinate_values {
-        let asset = coordinate.asset();
-        let value = match coordinate {
-            Coordinate::Absent(_) => None,
-            Coordinate::Present(row) => {
-                if !row.sets.windows(2).all(|pair| pair[0] < pair[1]) {
-                    return Err(PreparationFault::Refused(RefusedOperand::InvalidSetOrder(
-                        row.sets[0],
-                    )));
-                }
-                Some(row)
-            }
-        };
-        if let Some(existing) = rows.insert(asset, value) {
-            let same = match (existing, value) {
-                (None, None) => true,
-                (Some(a), Some(b)) => {
-                    a.sets == b.sets && amount::compare(a.gross.amount(), b.gross.amount()).is_eq()
-                }
-                _ => false,
-            };
-            if !same {
-                return Err(PreparationFault::Refused(
-                    RefusedOperand::ConflictingCoordinate(asset),
-                ));
-            }
-        }
-    }
+    let rows = row_index(coordinate_values)?;
     for author in operands
         .frame
         .iter()
@@ -180,22 +361,7 @@ pub(crate) fn prepare<'a, 'b, B>(
         }
     }
 
-    let mut sets = BTreeMap::new();
-    for named in named_values {
-        if named.words.is_empty() || !named.words.windows(2).all(|pair| pair[0] < pair[1]) {
-            return Err(PreparationFault::Refused(RefusedOperand::InvalidSetOrder(
-                named.name,
-            )));
-        }
-        if sets
-            .insert(named.name, named.words)
-            .is_some_and(|old| old != named.words)
-        {
-            return Err(PreparationFault::Refused(RefusedOperand::ConflictingSet(
-                named.name,
-            )));
-        }
-    }
+    let sets = set_index(named_values)?;
     for row in rows.values().flatten() {
         for name in row.sets {
             if !sets.contains_key(name) {
@@ -204,27 +370,7 @@ pub(crate) fn prepare<'a, 'b, B>(
         }
     }
 
-    // (´alg:rvalues:charge´) Count every incidence before reserving its destination list.
-    let mut counts = BTreeMap::<DeclaredWord, usize>::new();
-    for declared in sets.values() {
-        for word in *declared {
-            let count = counts.entry(*word).or_default();
-            *count = count
-                .checked_add(1)
-                .unwrap_or_else(|| panic!("unable to allocate more memory"));
-        }
-    }
-    let mut incidence = BTreeMap::<DeclaredWord, Vec<KeySetName>>::new();
-    for (word, count) in counts {
-        let mut names = Vec::new();
-        reserve_exact(&mut names, count);
-        incidence.insert(word, names);
-    }
-    for (name, declared) in &sets {
-        for word in *declared {
-            incidence.get_mut(word).expect("counted word").push(*name);
-        }
-    }
+    let incidence = incidence_index(&sets);
 
     Ok(Prepared {
         operands,
@@ -238,7 +384,7 @@ pub(crate) fn prepare<'a, 'b, B>(
         _sets: sets,
         incidence,
         words,
-        memo: BTreeMap::new(),
+        memo: Vec::new(),
     })
 }
 
@@ -407,6 +553,112 @@ mod tests {
             let result = read(&operands, &position, &());
             assert_eq!(tag(result.outcome), expected, "{name}");
         }
+        // (´verif:rvalues:preparation´) Equal repeats coalesce across completed batches.
+        let equal_openings = [openings[0], openings[0]];
+        let equal_acts = [act, act];
+        let equal_words = [
+            ActWords {
+                act: act.id,
+                words: &[d, d],
+            },
+            ActWords {
+                act: act.id,
+                words: &[d],
+            },
+        ];
+        let equal_rows = [rows[0], rows[0]];
+        let equal_named = [named[0], named[0]];
+        let repeated = Operands {
+            q: &equal_acts,
+            openings: &equal_openings,
+            words: &equal_words,
+            ..base
+        };
+        let repeated_position = PositionInput::Proposed {
+            rows: &equal_rows,
+            sets: &equal_named,
+            proposed_word: CommitmentWord::from_bytes(bytes(1)),
+        };
+        assert!(matches!(
+            read(&repeated, &repeated_position, &()).outcome,
+            Outcome::Compared(_)
+        ));
+
+        let other_author = ActorName::from_bytes(bytes(2));
+        let conflicting_acts = [
+            act,
+            Act {
+                id: act.id,
+                author: other_author,
+            },
+        ];
+        let bad_acts = Operands {
+            q: &conflicting_acts,
+            ..base
+        };
+        assert!(matches!(
+            read(&bad_acts, &selected, &()).outcome,
+            Outcome::Refused(RefusedOperand::ConflictingAct(id)) if id == act.id
+        ));
+        let other_word = DeclaredWord::from_bytes(bytes(2));
+        let conflicting_words = [
+            ActWords {
+                act: act.id,
+                words: &[d],
+            },
+            ActWords {
+                act: act.id,
+                words: &[other_word],
+            },
+        ];
+        let bad_words = Operands {
+            words: &conflicting_words,
+            ..base
+        };
+        assert!(matches!(
+            read(&bad_words, &selected, &()).outcome,
+            Outcome::Refused(RefusedOperand::ConflictingWords(id)) if id == act.id
+        ));
+
+        let different = Coordinate::Absent(a);
+        let malformed = Coordinate::Present(NewRow {
+            asset: a,
+            gross: GrossAmount::from_magnitude(&[1]),
+            sets: &[s2, s],
+        });
+        let earlier_conflict = [rows[0], different, malformed];
+        let conflict_position = PositionInput::Proposed {
+            rows: &earlier_conflict,
+            sets: &named,
+            proposed_word: CommitmentWord::from_bytes(bytes(1)),
+        };
+        assert!(matches!(
+            read(&base, &conflict_position, &()).outcome,
+            Outcome::Refused(RefusedOperand::ConflictingCoordinate(asset)) if asset == a
+        ));
+        let malformed_repeat = [rows[0], malformed];
+        let malformed_position = PositionInput::Proposed {
+            rows: &malformed_repeat,
+            sets: &named,
+            proposed_word: CommitmentWord::from_bytes(bytes(1)),
+        };
+        assert!(matches!(
+            read(&base, &malformed_position, &()).outcome,
+            Outcome::Refused(RefusedOperand::InvalidSetOrder(name)) if name == s2
+        ));
+        let invalid_named = [NamedWords {
+            name: s,
+            words: &[other_word, d],
+        }];
+        let invalid_position = PositionInput::Proposed {
+            rows: &rows,
+            sets: &invalid_named,
+            proposed_word: CommitmentWord::from_bytes(bytes(1)),
+        };
+        assert!(matches!(
+            read(&base, &invalid_position, &()).outcome,
+            Outcome::Refused(RefusedOperand::InvalidSetOrder(name)) if name == s
+        ));
         assert_eq!(openings[0].asset, a);
         assert_eq!(rows[0].asset(), a);
     }

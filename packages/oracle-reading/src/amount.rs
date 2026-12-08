@@ -5,9 +5,18 @@ use oracle_reading_types::AmountRef;
 
 use crate::storage::{copy_slice, reserve_exact};
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Debug, Eq, PartialEq)]
 pub struct AmountOwned {
     bytes: Vec<u8>,
+}
+
+impl Clone for AmountOwned {
+    fn clone(&self) -> Self {
+        // (´alg:rvalues:fold´) Nested owned bytes are reserved through the storage helper.
+        Self {
+            bytes: copy_slice(&self.bytes),
+        }
+    }
 }
 
 impl AmountOwned {
