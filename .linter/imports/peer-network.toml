@@ -376,6 +376,7 @@ labels = [
   { label = "amend:identity:marker-static-admission", head = "Amendment (Pure marker admission)", kind = "amend", file = "adr/006-identity-adjudication.md" },
   { label = "amend:identity:material-three-admission", head = "Amendment (Material-three schema admission)", kind = "amend", file = "adr/006-identity-adjudication.md" },
   { label = "amend:identity:oracle-family-dossiers", head = "Amendment (Oracle successor name dossiers)", kind = "amend", file = "adr/006-identity-adjudication.md" },
+  { label = "amend:identity:oracle-limits-withdrawal", head = "Amendment (Withdrawn Oracle Limits assignment)", kind = "amend", file = "adr/006-identity-adjudication.md" },
   { label = "amend:identity:paper-case-boundary", head = "Amendment (Paper case boundary admission)", kind = "amend", file = "adr/006-identity-adjudication.md" },
   { label = "amend:identity:paper-case-declaration", head = "Amendment (Paper case declaration admission)", kind = "amend", file = "adr/006-identity-adjudication.md" },
   { label = "amend:identity:policy-publication-producer", head = "Amendment (Policy publication producer)", kind = "amend", file = "adr/006-identity-adjudication.md" },
@@ -493,7 +494,6 @@ labels = [
   { label = "amend:storage:marker-settlement", head = "Amendment (Immutable marker policy)", kind = "amend", file = "adr/015-durable-storage.md" },
   { label = "amend:storage:measured-scram-ceiling", head = "Amendment (Measured SCRAM ceiling)", kind = "amend", file = "adr/015-durable-storage.md" },
   { label = "amend:storage:next-major-prerelease", head = "Amendment (Supported prerelease)", kind = "amend", file = "adr/015-durable-storage.md" },
-  { label = "amend:storage:oracle-adapter-bounds", head = "Amendment (Oracle accounting and progress)", kind = "amend", file = "adr/015-durable-storage.md" },
   { label = "amend:storage:oracle-projection", head = "Amendment (Oracle projection admission)", kind = "amend", file = "adr/015-durable-storage.md" },
   { label = "amend:storage:oracle-staging-disposal", head = "Amendment (Disposal of unestablished staging)", kind = "amend", file = "adr/015-durable-storage.md" },
   { label = "amend:storage:proxy-completion-records", head = "Amendment (Database proxy completion records)", kind = "amend", file = "adr/015-durable-storage.md" },
@@ -640,11 +640,7 @@ labels = [
   { label = "assum:lineage:records", head = "Assumption (Records and joins)", kind = "assum", file = "docs/design/lineage.md" },
   { label = "assum:lineage:spending", head = "Assumption (Spending condition)", kind = "assum", file = "docs/design/lineage.md" },
   { label = "bound:storage:mock-profile", head = "Bound (Mock-state profile)", kind = "bound", file = "adr/015-durable-storage.md" },
-  { label = "bound:storage:oracle-calls", head = "Bound (Oracle call representation)", kind = "bound", file = "adr/015-durable-storage.md" },
-  { label = "bound:storage:supply-summary", head = "Bound (Whole supply-summary capacity)", kind = "bound", file = "adr/015-durable-storage.md" },
   { label = "bound:xchg:prefix-bound", head = "Bound (The 296-byte prefix)", kind = "bound", file = "adr/010-interchange-design.md" },
-  { label = "calc:identity:oracle-limits-size", head = "Calculation (Limits acquisition bound)", kind = "calc", file = "adr/006-identity-adjudication.md" },
-  { label = "calc:storage:supply-summary", head = "Calculation (Supply-summary sizes)", kind = "calc", file = "adr/015-durable-storage.md" },
   { label = "case:identity:artifact", head = "Case (Artifact digest)", kind = "case", file = "adr/006-identity-adjudication.md" },
   { label = "case:identity:evidence", head = "Case (Evidence identity)", kind = "case", file = "adr/006-identity-adjudication.md" },
   { label = "case:identity:no-identity", head = "Case (No identity)", kind = "case", file = "adr/006-identity-adjudication.md" },
@@ -1997,7 +1993,6 @@ labels = [
   { label = "schema:identity:frame-document", head = "Schema (Frame document theory form)", kind = "schema", file = "adr/006-identity-adjudication.md" },
   { label = "schema:identity:key-document", head = "Schema (Key document)", kind = "schema", file = "adr/006-identity-adjudication.md" },
   { label = "schema:identity:open-wish", head = "Schema (Open wish)", kind = "schema", file = "adr/006-identity-adjudication.md" },
-  { label = "schema:identity:oracle-limits", head = "Schema (Oracle Limits document)", kind = "schema", file = "adr/006-identity-adjudication.md" },
   { label = "schema:identity:selected-evidence", head = "Schema (Selected-evidence role structure)", kind = "schema", file = "adr/006-identity-adjudication.md" },
   { label = "schema:identity:state-evidence-parameters", head = "Schema (State and evidence test parameters)", kind = "schema", file = "adr/006-identity-adjudication.md" },
   { label = "schema:identity:successor-numerics", head = "Schema (Successor numerical components)", kind = "schema", file = "adr/006-identity-adjudication.md" },
@@ -2111,7 +2106,7 @@ labels = [
   { label = "sec:identity:marker-static", head = "Pure marker payload admission", kind = "sec", file = "adr/006-identity-adjudication.md" },
   { label = "sec:identity:moral", head = "Moral", kind = "sec", file = "adr/006-identity-adjudication.md" },
   { label = "sec:identity:myths", head = "Myths", kind = "sec", file = "adr/006-identity-adjudication.md" },
-  { label = "sec:identity:oracle-limits", head = "Oracle Limits control document", kind = "sec", file = "adr/006-identity-adjudication.md" },
+  { label = "sec:identity:oracle-limits", head = "Withdrawn Oracle Limits assignment", kind = "sec", file = "adr/006-identity-adjudication.md" },
   { label = "sec:identity:oracle-prefix-documents", head = "Oracle prefix document representation", kind = "sec", file = "adr/006-identity-adjudication.md" },
   { label = "sec:identity:procedure", head = "The procedure", kind = "sec", file = "adr/006-identity-adjudication.md" },
   { label = "sec:identity:question", head = "The question", kind = "sec", file = "adr/006-identity-adjudication.md" },
@@ -2436,7 +2431,7 @@ labels = [
 
 [source]
 owner = "PEERNETWORK"
-commit = "a8d253b9afc13350278656b6bfa3c6730c1bba43"
+commit = "47d80c6f46379f11eda09f45206e05d0d89e8e08"
 
 [kinds]
 environments = [
