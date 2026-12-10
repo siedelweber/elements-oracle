@@ -1499,7 +1499,6 @@ labels = [
   { label = "rec:testing:deployment-replay-route", head = "Record (Deployment replay witness route)", kind = "rec", file = "adr/017-claim-based-testing.md" },
   { label = "rec:toolchain:decision", head = "Record (Toolchain and build profile)", kind = "rec", file = "adr/013-toolchain-and-build-profile.md" },
   { label = "rec:workload:act-history", head = "Record (Act history curve)", kind = "rec", file = "docs/design/workload-benchmarks.md" },
-  { label = "rec:workload:codec-bytes", head = "Record (Transport byte curve)", kind = "rec", file = "docs/design/workload-benchmarks.md" },
   { label = "rec:workload:counter-authority", head = "Record (Counter authority)", kind = "rec", file = "docs/design/workload-benchmarks.md" },
   { label = "rec:workload:marker-history", head = "Record (Marker history curve)", kind = "rec", file = "docs/design/workload-benchmarks.md" },
   { label = "rec:workload:paper-cost-comparisons", head = "Record (Component cost study)", kind = "rec", file = "docs/design/workload-benchmarks.md" },
@@ -1840,7 +1839,6 @@ labels = [
   { label = "rule:testing:site", head = "Rule (Test documentation)", kind = "rule", file = "adr/017-claim-based-testing.md" },
   { label = "rule:vendor:interchange", head = "Rule (Interchange package provenance)", kind = "rule", file = "README.md" },
   { label = "rule:vendor:pack", head = "Rule (Pack provenance)", kind = "rule", file = "README.md" },
-  { label = "rule:vendor:regexml", head = "Rule (Corrected regular-expression fork)", kind = "rule", file = "README.md" },
   { label = "rule:workload:scaling-procedures", head = "Rule (Scaling fixture procedures)", kind = "rule", file = "docs/design/workload-benchmarks.md" },
   { label = "rule:xchg:pre-v1-selection", head = "Rule (Initial release case selection)", kind = "rule", file = "adr/014-forward-only-development.md" },
   { label = "schema:api:faucet-request", head = "Schema (Faucet request document)", kind = "schema", file = "adr/018-public-api.md" },
@@ -2231,7 +2229,7 @@ labels = [
 
 [source]
 owner = "PEERNETWORK"
-commit = "b9f19b152fa368290511d84faef23aea4147fa21"
+commit = "da7ab0e031d259d03e86b2dd52290b03fb5dcd6e"
 
 [kinds]
 environments = [
