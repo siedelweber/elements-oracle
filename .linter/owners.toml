@@ -2,8 +2,8 @@ namespace = "org.peer-network.elements-oracle.linter.owners"
 version = [1, 0, 0]
 root_owner = "ELEMENTSORACLE"
 
-owners = ["ELEMENTSORACLE", "PEERNETWORK", "DESCRIPTORWALLET"]
-imports = [{ owner = "PEERNETWORK", registry = ".linter/imports/peer-network.toml" }, { owner = "DESCRIPTORWALLET", registry = ".linter/imports/descriptor-wallet.toml" }]
+owners = ["ELEMENTSORACLE", "PEERNETWORK", "DESCRIPTORWALLET", "PNTRANSPORT"]
+imports = [{ owner = "PEERNETWORK", registry = ".linter/imports/peer-network.toml" }, { owner = "DESCRIPTORWALLET", registry = ".linter/imports/descriptor-wallet.toml" }, { owner = "PNTRANSPORT", registry = ".linter/imports/pn-transport.toml" }]
 partitions = [
   { name = "root", owner = "ELEMENTSORACLE", pattern = '( %s".gitignore" / %s"Cargo.toml" / %s"Cargo.lock" / %s"rust-toolchain.toml" / %s"LICENSE-CODE" / %s"LICENSE-DOCS" / %s"AGENTS.md" / %s"CONTRIBUTING.md" / %s"README.md" )' },
   { name = "packages", owner = "ELEMENTSORACLE", pattern = '%s"packages/" *VCHAR' },
@@ -11,4 +11,4 @@ partitions = [
   { name = "records", owner = "ELEMENTSORACLE", pattern = '%s"adr/" *VCHAR' },
   { name = "documents", owner = "ELEMENTSORACLE", pattern = '%s"docs/" *VCHAR' },
 ]
-may_cite = [{ owner = "ELEMENTSORACLE", target = "PEERNETWORK" }, { owner = "ELEMENTSORACLE", target = "DESCRIPTORWALLET" }]
+may_cite = [{ owner = "ELEMENTSORACLE", target = "PEERNETWORK" }, { owner = "ELEMENTSORACLE", target = "DESCRIPTORWALLET" }, { owner = "ELEMENTSORACLE", target = "PNTRANSPORT" }]
