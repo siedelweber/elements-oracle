@@ -4,8 +4,14 @@ use super::*;
 use crate::intent::ConstructionNativeTypes;
 use crate::preparation::ConstructionReportTypes;
 use crate::storage::FailureScope;
+use core::cell::Cell;
 use elements_oracle::border::FamilyVersion;
 use elements_witness_types::NativeAsset;
+
+thread_local! {
+    static CONTEXT_EQUALITIES: Cell<usize> = const { Cell::new(0) };
+    static BASIS_EQUALITIES: Cell<usize> = const { Cell::new(0) };
+}
 
 #[derive(Clone, Copy, Eq, PartialEq)]
 struct Context(u8);
@@ -36,6 +42,7 @@ impl ConstructionReportTypes for Native {
     type LocatorAssociation = ();
     type Admission = ();
     fn same_context(a: &Context, b: &Context) -> bool {
+        CONTEXT_EQUALITIES.with(|count| count.set(count.get() + 1));
         a == b
     }
     fn same_funding(_: &(), _: &()) -> bool {
@@ -51,6 +58,7 @@ impl ConstructionReportTypes for Native {
         true
     }
     fn same_basis(a: &Basis, b: &Basis) -> bool {
+        BASIS_EQUALITIES.with(|count| count.set(count.get() + 1));
         a == b
     }
 }
@@ -81,6 +89,7 @@ static NAME: Word = word(9);
 static S: [Word; 2] = [word(4), word(5)];
 static ADD: [Word; 1] = [word(6)];
 static DROP: [Word; 1] = [word(4)];
+static OVERLAPPING: [Word; 2] = [word(5), word(4)];
 static P: [Word; 1] = [word(5)];
 static CLOSED_A_WORDS: [Word; 1] = [word(8)];
 static CLOSED_B_WORDS: [Word; 1] = [word(7)];
@@ -119,6 +128,12 @@ static WRONG_OPEN_ENTRY: PendingWindowEntry<'static, Native> = PendingWindowEntr
     subject: Some(&OPEN),
     preceding: Some(&CLOSED_B),
     words: Some(&WRONG_OPEN_WORDS),
+};
+static TWO_UNWANTED: [Word; 2] = [word(10), word(9)];
+static TWO_UNWANTED_OPEN: PendingWindowEntry<'static, Native> = PendingWindowEntry {
+    subject: Some(&OPEN),
+    preceding: Some(&CLOSED_B),
+    words: Some(&TWO_UNWANTED),
 };
 static BAD_LINK_ENTRY: PendingWindowEntry<'static, Native> = PendingWindowEntry {
     subject: Some(&OPEN),
@@ -399,6 +414,15 @@ fn target_and_pending_precedence() {
     assert!(
         matches!(fixture.check().outcome(), NextWindowOutcome::Refused(NextWindowRefused::AddDropConflict(value)) if *value == word(4))
     );
+    fixture.intent.expression = TargetExpression::CompleteAndChanges {
+        target: &S,
+        add: &OVERLAPPING,
+        drop: &OVERLAPPING,
+    };
+    // (´alg:wccheck:target´) The first supplied overlap is 5, but 4 is least.
+    assert!(
+        matches!(fixture.check().outcome(), NextWindowOutcome::Refused(NextWindowRefused::AddDropConflict(value)) if *value == word(4))
+    );
     fixture.intent.expression = TargetExpression::Changes {
         add: &ADD,
         drop: &DROP,
@@ -451,14 +475,15 @@ fn reservation_failure_keeps_prior_result_and_operands() {
 #[test]
 /// ´test:unit:request-role-order-and-mode´
 fn request_role_order_and_mode() {
-    for role in [
+    let roles = [
         RequestRole::Mode,
         RequestRole::Context,
         RequestRole::ActorOrCreation,
         RequestRole::Version,
         RequestRole::Pairing,
         RequestRole::Basis,
-    ] {
+    ];
+    for role in roles {
         let mut fixture = Fixture::new();
         fixture.pending = PendingWindowView::Missing(PendingRole::Projection);
         fixture.intent.basis = None;
@@ -477,6 +502,28 @@ fn request_role_order_and_mode() {
         }
         assert!(
             matches!(fixture.check().outcome(), NextWindowOutcome::Need(NextWindowNeed::MissingOperand(found)) if *found == role)
+        );
+    }
+    // (´alg:wccheck:starting´) Each adjacent missing pair names its earlier role.
+    for pair in roles.windows(2) {
+        let mut fixture = Fixture::new();
+        for role in pair {
+            match role {
+                RequestRole::Mode => fixture.intent.mode = None,
+                RequestRole::Context => fixture.intent.context = None,
+                RequestRole::ActorOrCreation => {
+                    fixture.intent.mode = Some(WindowMode::ExistingActor {
+                        actor: None,
+                        starting: &S,
+                    })
+                }
+                RequestRole::Version => fixture.intent.version = None,
+                RequestRole::Pairing => fixture.intent.pairing = None,
+                RequestRole::Basis => fixture.intent.basis = None,
+            }
+        }
+        assert!(
+            matches!(fixture.check().outcome(), NextWindowOutcome::Need(NextWindowNeed::MissingOperand(found)) if *found == pair[0])
         );
     }
     let mut fixture = Fixture::new();
@@ -557,7 +604,9 @@ fn starting_metadata_and_dependencies() {
     if let WindowBasisView::Existing(view) = &mut fixture.basis {
         view.context = Some(&CONTEXT);
         view.recognized = false;
+        view.complete = false;
     }
+    // (´alg:wccheck:dependencies´) Recognition precedes coverage in row 8.
     assert!(matches!(
         fixture.check().outcome(),
         NextWindowOutcome::Need(NextWindowNeed::StartingBasis(StartingRole::Recognition))
@@ -930,6 +979,13 @@ fn pending_fields_links_and_effects() {
     assert!(
         matches!(fixture.check().outcome(), NextWindowOutcome::Refused(NextWindowRefused::IncompatibleOpenWords(value)) if *value == word(9))
     );
+    if let PendingWindowView::Supplied(view) = &mut fixture.pending {
+        view.open = Some(&TWO_UNWANTED_OPEN);
+    }
+    // (´alg:wccheck:pending´) The first supplied unwanted word is 10, but 9 is least.
+    assert!(
+        matches!(fixture.check().outcome(), NextWindowOutcome::Refused(NextWindowRefused::IncompatibleOpenWords(value)) if *value == word(9))
+    );
 }
 
 #[test]
@@ -1037,6 +1093,44 @@ fn pending_presence_and_subject_order() {
             WindowLocation::Open
         ))
     ));
+
+    // (´alg:wccheck:pending´) Both disagreements have the same public reason.
+    // Two context equalities mean the bad pending context was compared after the
+    // starting context and stopped the row before the bad pending actor.
+    let mut context_and_actor = Fixture::new();
+    if let PendingWindowView::Supplied(view) = &mut context_and_actor.pending {
+        view.context = Some(&OTHER_CONTEXT);
+        view.actor = Some(ActorSubject::Existing(NativeAsset::from_bytes(word(2))));
+    }
+    CONTEXT_EQUALITIES.with(|count| count.set(0));
+    BASIS_EQUALITIES.with(|count| count.set(0));
+    assert!(matches!(
+        context_and_actor.check().outcome(),
+        NextWindowOutcome::Refused(NextWindowRefused::ConflictingPendingSubject(
+            WindowLocation::PendingBasis
+        ))
+    ));
+    assert_eq!(CONTEXT_EQUALITIES.with(Cell::get), 2);
+    // One basis equality belongs to the starting check; pending basis was skipped.
+    assert_eq!(BASIS_EQUALITIES.with(Cell::get), 1);
+
+    // Two context equalities and one basis equality mean the bad pending actor
+    // was checked after context and before the bad pending basis.
+    let mut actor_and_basis = Fixture::new();
+    if let PendingWindowView::Supplied(view) = &mut actor_and_basis.pending {
+        view.actor = Some(ActorSubject::Existing(NativeAsset::from_bytes(word(2))));
+        view.basis = Some(&BAD_SCOPE_SUBJECT);
+    }
+    CONTEXT_EQUALITIES.with(|count| count.set(0));
+    BASIS_EQUALITIES.with(|count| count.set(0));
+    assert!(matches!(
+        actor_and_basis.check().outcome(),
+        NextWindowOutcome::Refused(NextWindowRefused::ConflictingPendingSubject(
+            WindowLocation::PendingBasis
+        ))
+    ));
+    assert_eq!(CONTEXT_EQUALITIES.with(Cell::get), 2);
+    assert_eq!(BASIS_EQUALITIES.with(Cell::get), 1);
 }
 
 #[test]
