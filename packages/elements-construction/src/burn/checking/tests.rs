@@ -450,6 +450,29 @@ fn report_consistency() {
         ComponentNeedOrRefused::Need(ComponentNeed::MissingProduction)
     );
 
+    // (´verif:bcheck:report´) A matching zero effect remains a conditional success.
+    let mut zero_view = copy_view(f.view);
+    zero_view.effects = leak([BurnEffect {
+        target: target(1),
+        amount: mag(&[0, 0]),
+        version: version(),
+    }]);
+    let mut zero_report = copy_report(f.report);
+    zero_report.input_credits = leak([InputCredit {
+        identity: f.input,
+        role: f.role,
+        asset: asset(1),
+        amount: mag(&[1]),
+    }]);
+    zero_report.output_debits = leak([
+        burn_row(&f, 0, 0, target(1), mag(&[0]), version()),
+        fee_row::<1>(1, mag(&[1])),
+    ]);
+    assert_eq!(
+        run(leak(zero_view), Some(leak(zero_report))).0,
+        ComponentNeedOrRefused::Checked
+    );
+
     let mut report = copy_report(f.report);
     report.basis = f.alternate;
     assert_eq!(

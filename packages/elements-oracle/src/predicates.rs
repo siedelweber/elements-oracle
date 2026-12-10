@@ -673,6 +673,24 @@ mod tests {
         assert!(
             matches!(answer.outcome, LocalOutcome::Known(LocalValue::Burn(BurnResult::Contribution(c))) if c.subject == subject && c.magnitude == magnitude && c.target().as_bytes() == &payload)
         );
+        // (´verif:wpred:boundary´) Explicit and padded zero retain their supplied subject.
+        for zero in [&[0][..], &[0, 0, 0][..]] {
+            let zero_fields = OutputFields::new(
+                &[0x6a],
+                AssetField::Explicit(selected_asset),
+                ValueField::Explicit {
+                    sign: Sign::Positive,
+                    magnitude: zero,
+                },
+            );
+            let zero_request = LocalRequest {
+                output_fields: Some(zero_fields),
+                ..request
+            };
+            assert!(matches!(qualify(&zero_request).outcome(),
+                LocalOutcome::Known(LocalValue::Burn(BurnResult::Contribution(c)))
+                    if c.subject() == subject && c.magnitude() == zero && c.target().as_bytes() == &payload));
+        }
         let version_request = LocalRequest {
             family_observation: Some(family(Family::Marker, 0, 0, 0, payload)),
             query: Query::FamilyVersion,

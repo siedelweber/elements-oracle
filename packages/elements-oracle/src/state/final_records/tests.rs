@@ -72,6 +72,7 @@ fn request<'a, B>(
     FinalRecordsRequest {
         basis,
         changes,
+        included_totals: &[],
         catalogue,
         publications,
     }
@@ -250,6 +251,68 @@ fn final_record_delta() {
             reason: FinalRecordsNeed::MissingPredecessor,
         }
     );
+
+    // (´verif:fnormcheck:delta´) Inclusion survives an unchanged zero cumulative value.
+    let zero = gross(&[]);
+    let zero_target = BurnTarget::from_bytes([6; 32]);
+    let zero_gross = RecordRef::Gross {
+        target: &zero_target,
+        total: &zero,
+    };
+    let included = [RecordRef::IncludedTotal {
+        target: &zero_target,
+        total: &zero,
+    }];
+    let unchanged = [FinalRecordChange {
+        predecessor: PriorRecord::Present(zero_gross),
+        final_value: zero_gross,
+    }];
+    let supplied = FinalRecordsRequest {
+        basis: &fixture,
+        changes: &unchanged,
+        included_totals: &included,
+        catalogue: &[],
+        publications: &[],
+    };
+    let (result, bytes) = outcome(&supplied);
+    assert_eq!(
+        result,
+        FinalRecordsOutcome::Framed {
+            count: 1,
+            written: 59
+        }
+    );
+    assert_eq!(bytes[0], 6);
+    let introduced = [FinalRecordChange {
+        predecessor: PriorRecord::Absent,
+        final_value: zero_gross,
+    }];
+    let supplied = FinalRecordsRequest {
+        changes: &introduced,
+        ..supplied
+    };
+    let (result, bytes) = outcome(&supplied);
+    assert_eq!(
+        result,
+        FinalRecordsOutcome::Framed {
+            count: 2,
+            written: 118
+        }
+    );
+    assert_eq!((bytes[0], bytes[59]), (0, 6));
+    let supplied = FinalRecordsRequest {
+        included_totals: &[],
+        ..supplied
+    };
+    let (result, bytes) = outcome(&supplied);
+    assert_eq!(
+        result,
+        FinalRecordsOutcome::Framed {
+            count: 1,
+            written: 59
+        }
+    );
+    assert_eq!(bytes[0], 0);
 }
 
 /// ´test:unit:final-record-associations´
@@ -318,7 +381,7 @@ fn final_record_associations() {
     // (´verif:fnormcheck:failure´) A later selected-list reservation fails
     // after a successful catalogue probe and leaves the caller's bytes alone.
     let mut sentinel = vec![0x5a; 4096];
-    crate::storage::fail_after(Some(4));
+    crate::storage::fail_after(Some(5));
     let failed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let _ = write_final_records(&request(&fixture, &changes, &catalogue, &[]), &mut sentinel);
     }));
@@ -618,6 +681,41 @@ fn final_record_failure() {
     );
     assert!(bytes.iter().all(|byte| *byte == 0x5a));
 
+    // (´verif:fnormcheck:failure´) Included rows form their own checked input phase.
+    let included = RecordRef::IncludedTotal {
+        target: &BurnTarget::from_bytes(*asset.as_bytes()),
+        total: &zero,
+    };
+    let wrong_included = [row];
+    let supplied = FinalRecordsRequest {
+        basis: &fixture,
+        changes: &[],
+        included_totals: &wrong_included,
+        catalogue: &[],
+        publications: &[],
+    };
+    let (result, _) = outcome(&supplied);
+    assert_eq!(
+        result,
+        refused(
+            FinalRecordLocation::IncludedTotal(0),
+            FinalRecordsRefused::WrongRole
+        )
+    );
+    let duplicate_included = [included, included];
+    let supplied = FinalRecordsRequest {
+        included_totals: &duplicate_included,
+        ..supplied
+    };
+    let (result, _) = outcome(&supplied);
+    assert_eq!(
+        result,
+        refused(
+            FinalRecordLocation::IncludedTotal(1),
+            FinalRecordsRefused::DuplicateKey
+        )
+    );
+
     let duplicate = [change, change];
     let (result, _) = outcome(&request(&fixture, &duplicate, &[], &[]));
     assert_eq!(
@@ -647,7 +745,7 @@ fn final_record_failure() {
             FinalRecordsRefused::DuplicateKey
         )
     );
-    // At one repeated position its own malformed value is refused first.
+    // (´verif:fnormcheck:failure´) A zero value at a repeated key is valid, so the repeat refuses.
     let malformed_repeat = [
         change,
         FinalRecordChange {
@@ -663,7 +761,7 @@ fn final_record_failure() {
         result,
         refused(
             FinalRecordLocation::Change(1),
-            FinalRecordsRefused::ZeroGross
+            FinalRecordsRefused::DuplicateKey
         )
     );
     let name = [4; 32];
@@ -809,15 +907,21 @@ fn final_record_failure() {
         )
     );
 
-    let zero_row = RecordRef::Gross {
-        target: &BurnTarget::from_bytes(*asset.as_bytes()),
-        total: &zero,
+    let RecordRef::Token { value, .. } = token(&asset, [0; 32]) else {
+        unreachable!("token fixture")
+    };
+    let malformed_row = RecordRef::Token {
+        asset: &asset,
+        value: TokenValue {
+            continuity: 0,
+            ..value
+        },
     };
     let malformed_last = [
         change,
         FinalRecordChange {
             predecessor: PriorRecord::Absent,
-            final_value: zero_row,
+            final_value: malformed_row,
         },
     ];
     let (result, bytes) = outcome(&request(&fixture, &malformed_last, &[], &[]));
@@ -825,7 +929,7 @@ fn final_record_failure() {
         result,
         refused(
             FinalRecordLocation::Change(1),
-            FinalRecordsRefused::ZeroGross
+            FinalRecordsRefused::Continuity
         )
     );
     assert!(bytes.iter().all(|byte| *byte == 0x5a));
@@ -924,9 +1028,9 @@ fn final_record_failure() {
     let request = request(&fixture, &changes, &[], &[]);
     for (before, reservation) in [
         (vec![0x5a; 60], 0),
-        (vec![0x5a; 60], 3),
         (vec![0x5a; 60], 4),
-        (vec![0x5a; 58], 5),
+        (vec![0x5a; 60], 5),
+        (vec![0x5a; 58], 6),
     ] {
         let mut unchanged = before.clone();
         crate::storage::fail_after(Some(reservation));

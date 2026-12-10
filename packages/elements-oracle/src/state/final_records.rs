@@ -36,6 +36,7 @@ pub struct FinalPublication<'a> {
 pub struct FinalRecordsRequest<'a, B> {
     pub basis: &'a B,
     pub changes: &'a [FinalRecordChange<'a>],
+    pub included_totals: &'a [RecordRef<'a>],
     pub catalogue: &'a [RecordRef<'a>],
     pub publications: &'a [FinalPublication<'a>],
 }
@@ -44,6 +45,7 @@ pub struct FinalRecordsRequest<'a, B> {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum FinalRecordLocation {
     Change(usize),
+    IncludedTotal(usize),
     Catalogue(usize),
     Publication(usize),
 }
@@ -54,7 +56,6 @@ pub enum FinalRecordsRefused {
     WrongRole,
     KeyMismatch,
     DuplicateKey,
-    ZeroGross,
     Continuity,
     GapPresence,
     WindowOrder,
@@ -129,7 +130,6 @@ fn frame_error(error: FrameError, location: FinalRecordLocation) -> FinalRecords
         }
         FrameError::Refused(reason) => {
             let reason = match reason {
-                FrameRefused::ZeroGross => FinalRecordsRefused::ZeroGross,
                 FrameRefused::Continuity => FinalRecordsRefused::Continuity,
                 FrameRefused::GapPresence => FinalRecordsRefused::GapPresence,
                 FrameRefused::WindowOrder => FinalRecordsRefused::WindowOrder,
@@ -305,7 +305,7 @@ fn run<'a, B>(
     let mut inner = || -> Result<records::FrameResult, FinalRecordsOutcome> {
         let mut changes = Vec::new();
         reserve_exact(&mut changes, request.changes.len());
-        // Validate changes, catalogue, then publications (´alg:fnormcheck:input´).
+        // Validate changes, included totals, catalogue, then publications (´alg:fnormcheck:input´).
         let mut failure = None;
         for (index, supplied) in request.changes.iter().enumerate() {
             let location = FinalRecordLocation::Change(index);
@@ -340,6 +340,29 @@ fn run<'a, B>(
             changes.push((key, index, (change, false)));
         }
         finish_batch(&mut changes, failure, FinalRecordLocation::Change)?;
+
+        let mut included_totals = Vec::new();
+        reserve_exact(&mut included_totals, request.included_totals.len());
+        let mut failure = None;
+        for (index, record) in request.included_totals.iter().copied().enumerate() {
+            let location = FinalRecordLocation::IncludedTotal(index);
+            if !matches!(record, RecordRef::IncludedTotal { .. }) {
+                failure = Some((index, refused(location, FinalRecordsRefused::WrongRole)));
+                break;
+            }
+            match inspect(record, location) {
+                Ok(key) => included_totals.push((key, index, record)),
+                Err(error) => {
+                    failure = Some((index, error));
+                    break;
+                }
+            }
+        }
+        finish_batch(
+            &mut included_totals,
+            failure,
+            FinalRecordLocation::IncludedTotal,
+        )?;
 
         let mut catalogue = Vec::new();
         reserve_exact(&mut catalogue, request.catalogue.len());
@@ -410,6 +433,14 @@ fn run<'a, B>(
                 } => require_window(&value.attached.window, location, &catalogue, &mut selected)?,
                 _ => {}
             }
+        }
+        // (´alg:fnormcheck:delta´) Inclusion is a movement fact, even without a Gross change.
+        for (_, index, record) in &included_totals {
+            selected_append(
+                &mut selected,
+                *record,
+                FinalRecordLocation::IncludedTotal(*index),
+            )?;
         }
         // (´alg:fnormcheck:associations´) Canonical publication keys encode
         // numeric positions in big-endian order, so this index is position-ordered.

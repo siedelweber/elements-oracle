@@ -42,10 +42,6 @@ impl GrossMagnitude {
         }
         Self { bytes }
     }
-
-    fn is_zero(&self) -> bool {
-        self.bytes == [0]
-    }
 }
 
 /// Exact addition reserves a full result before calculating (´alg:ftotals:add´).
@@ -101,7 +97,6 @@ pub struct GrossRequest<'a, B> {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum GrossRefused {
     DuplicatePrior(BurnTarget),
-    NonpositivePrior(BurnTarget),
     DuplicateOutput(OutputSubject),
 }
 
@@ -113,11 +108,18 @@ pub enum GrossUnable {
 /// Private ordered changes (´sig:ftotals:patch´).
 pub struct GrossPatch {
     entries: Vec<(BurnTarget, GrossMagnitude)>,
+    included_totals: Vec<(BurnTarget, GrossMagnitude)>,
 }
 
 impl GrossPatch {
     pub fn entries(&self) -> impl Iterator<Item = (&BurnTarget, &GrossMagnitude)> {
         self.entries.iter().map(|(asset, value)| (asset, value))
+    }
+
+    pub fn included_totals(&self) -> impl Iterator<Item = (&BurnTarget, &GrossMagnitude)> {
+        self.included_totals
+            .iter()
+            .map(|(asset, value)| (asset, value))
     }
 }
 
@@ -182,14 +184,7 @@ fn prepare_inner<B>(request: &GrossRequest<'_, B>) -> GrossOutcome {
     // (´alg:ftotals:patch´) Complete each input batch before looking up another phase.
     let mut priors = Vec::new();
     reserve_exact(&mut priors, request.priors.len());
-    let mut nonpositive = None;
     for (position, (asset, total)) in request.priors.iter().enumerate() {
-        if let PriorTotal::Present(bytes) = total
-            && bytes.iter().all(|byte| *byte == 0)
-        {
-            nonpositive = Some((position, *asset));
-            break;
-        }
         priors.push((*asset, *total, position));
     }
     priors.sort_unstable_by(|a, b| a.0.as_bytes().cmp(b.0.as_bytes()).then(a.2.cmp(&b.2)));
@@ -198,13 +193,8 @@ fn prepare_inner<B>(request: &GrossRequest<'_, B>) -> GrossOutcome {
         .filter(|pair| pair[0].0 == pair[1].0)
         .map(|pair| (pair[1].2, pair[1].0))
         .min_by_key(|(position, _)| *position);
-    if let Some((position, asset)) = duplicate
-        && nonpositive.is_none_or(|(bad, _)| position < bad)
-    {
+    if let Some((_, asset)) = duplicate {
         return GrossOutcome::Refused(GrossRefused::DuplicatePrior(asset));
-    }
-    if let Some((_, asset)) = nonpositive {
-        return GrossOutcome::Refused(GrossRefused::NonpositivePrior(asset));
     }
     priors.dedup_by(|a, b| a.0 == b.0);
 
@@ -248,32 +238,36 @@ fn prepare_inner<B>(request: &GrossRequest<'_, B>) -> GrossOutcome {
     grouped.sort_unstable_by(|a, b| a.0.as_bytes().cmp(b.0.as_bytes()).then(a.1.cmp(&b.1)));
     let mut entries = Vec::new();
     reserve_exact(&mut entries, request.contributions.len());
+    let mut included_totals = Vec::new();
+    reserve_exact(&mut included_totals, request.contributions.len());
     let mut offset = 0;
     while offset < grouped.len() {
         let asset = grouped[offset].0;
         let prior = priors
             .binary_search_by(|probe| probe.0.as_bytes().cmp(asset.as_bytes()))
             .expect("checked predecessor");
-        let mut total = match priors[prior].1 {
+        let prior_total = match priors[prior].1 {
             PriorTotal::Present(bytes) => GrossMagnitude::new(bytes),
             PriorTotal::Absent => GrossMagnitude::new(&[]),
             PriorTotal::Missing => unreachable!("checked predecessor"),
         };
-        let mut positive = false;
+        let mut included = GrossMagnitude::new(&[]);
         while offset < grouped.len() && grouped[offset].0 == asset {
             let contribution = &request.contributions[grouped[offset].1];
             let amount = GrossMagnitude::new(contribution.magnitude());
-            if !amount.is_zero() {
-                total = add(&total, &amount);
-                positive = true;
-            }
+            included = add(&included, &amount);
             offset += 1;
         }
-        if positive {
+        let total = add(&prior_total, &included);
+        if matches!(priors[prior].1, PriorTotal::Absent) || total != prior_total {
             insert_update(&mut entries, asset, total);
         }
+        included_totals.push((asset, included));
     }
-    GrossOutcome::Prepared(GrossPatch { entries })
+    GrossOutcome::Prepared(GrossPatch {
+        entries,
+        included_totals,
+    })
 }
 
 #[cfg(test)]
@@ -380,7 +374,14 @@ mod tests {
                 .entries()
                 .map(|(asset, total)| (*asset, total.as_bytes().to_vec()))
                 .collect::<Vec<_>>(),
-            vec![(a, vec![9])]
+            vec![(a, vec![9]), (b, vec![0])]
+        );
+        assert_eq!(
+            patch
+                .included_totals()
+                .map(|(asset, total)| (*asset, total.as_bytes().to_vec()))
+                .collect::<Vec<_>>(),
+            vec![(a, vec![2]), (b, vec![0])]
         );
         let empty: [BurnContribution<'_>; 0] = [];
         let empty_request = GrossRequest {
@@ -389,7 +390,7 @@ mod tests {
             contributions: &empty,
         };
         assert!(
-            matches!(prepare_gross(&empty_request).outcome(), GrossOutcome::Prepared(patch) if patch.entries().next().is_none())
+            matches!(prepare_gross(&empty_request).outcome(), GrossOutcome::Prepared(patch) if patch.entries().next().is_none() && patch.included_totals().next().is_none())
         );
 
         let c2 = contribution(second, b, &[3]);
@@ -471,7 +472,7 @@ mod tests {
             GrossOutcome::Unable(GrossUnable::MissingPrior(key)) if *key == literal));
 
         // (´verif:ftotals:account´) The second group's magnitude follows one private sum.
-        crate::storage::fail_after(Some(7));
+        crate::storage::fail_after(Some(10));
         let failed = std::panic::catch_unwind(|| prepare_gross(&p1));
         crate::storage::fail_after(None);
         assert_eq!(
@@ -504,8 +505,20 @@ mod tests {
         };
         assert!(matches!(
             prepare_gross(&prior_request).outcome(),
-            GrossOutcome::Refused(GrossRefused::NonpositivePrior(key)) if *key == a
+            GrossOutcome::Refused(GrossRefused::DuplicatePrior(key)) if *key == a
         ));
+
+        // (´verif:ftotals:patch´) A present zero is distinct from absent coverage.
+        let zero_prior = [(a, PriorTotal::Present(&[0, 0]))];
+        let zero_contribution = [contribution(first, a, &[0])];
+        let zero_reply = prepare_gross(&GrossRequest {
+            basis: &basis,
+            priors: &zero_prior,
+            contributions: &zero_contribution,
+        });
+        assert!(matches!(zero_reply.outcome(), GrossOutcome::Prepared(patch)
+            if patch.entries().next().is_none()
+                && patch.included_totals().next().is_some_and(|(key, value)| *key == a && value.as_bytes() == [0])));
 
         let unknown = BurnTarget::from_bytes([9; 32]);
         let earlier_missing = contribution(first, unknown, &[1]);
@@ -571,6 +584,7 @@ mod tests {
             basis: &other_basis,
             outcome: GrossOutcome::Prepared(GrossPatch {
                 entries: Vec::new(),
+                included_totals: Vec::new(),
             }),
         };
         assert!(!same_basis(&wrong, &request));
@@ -588,6 +602,7 @@ mod tests {
                         &other_basis,
                         GrossPatch {
                             entries: Vec::new(),
+                            included_totals: Vec::new(),
                         },
                     );
                 })
@@ -636,6 +651,7 @@ mod tests {
             let request = FinalRecordsRequest {
                 basis: &basis,
                 changes: &changes,
+                included_totals: &[],
                 catalogue: &[],
                 publications: &[],
             };
@@ -654,6 +670,25 @@ mod tests {
                 &[0, 0, 0, 0, 0, 0, 0, 10, 1, 0, 0, 0, 0, 0, 0, 0, 1, 9]
             );
             results.push(output);
+            // (´verif:fframe:integration´) The movement total is framed separately.
+            let included_records: Vec<_> = patch
+                .included_totals()
+                .map(|(target, total)| RecordRef::IncludedTotal { target, total })
+                .collect();
+            let supplied = FinalRecordsRequest {
+                included_totals: &included_records,
+                ..request
+            };
+            let mut combined = Vec::new();
+            assert_eq!(
+                write_final_records(&supplied, &mut combined).outcome(),
+                FinalRecordsOutcome::Framed {
+                    count: 2,
+                    written: 118,
+                }
+            );
+            assert_eq!((combined[0], combined[59]), (0, 6));
+            assert_eq!(&combined[68..100], asset.as_bytes());
         }
         assert_eq!(results[0], results[1]);
         let duplicate = [a, a];

@@ -60,6 +60,10 @@ pub enum RecordRef<'a> {
         target: &'a BurnTarget,
         total: &'a GrossMagnitude,
     },
+    IncludedTotal {
+        target: &'a BurnTarget,
+        total: &'a GrossMagnitude,
+    },
     Token {
         asset: &'a NativeAsset,
         value: TokenValue,
@@ -85,7 +89,6 @@ pub enum RecordRef<'a> {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum FrameRefused {
-    ZeroGross,
     Continuity,
     GapPresence,
     WindowOrder,
@@ -165,7 +168,9 @@ fn coordinate_size(value: Coordinate) -> Result<usize, FrameError> {
 
 fn body_size(record: RecordRef<'_>) -> Result<usize, FrameError> {
     match record {
-        RecordRef::Gross { total, .. } => Ok(total.as_bytes().len()),
+        RecordRef::Gross { total, .. } | RecordRef::IncludedTotal { total, .. } => {
+            Ok(total.as_bytes().len())
+        }
         RecordRef::Token { value, .. } => l_size(&[
             40,
             40,
@@ -252,17 +257,16 @@ pub(crate) fn key(record: RecordRef<'_>) -> Result<Key, FrameError> {
             bytes[..8].copy_from_slice(&position.to_be_bytes());
             (5, 8)
         }
+        RecordRef::IncludedTotal { target, .. } => {
+            bytes[..32].copy_from_slice(target.as_bytes());
+            (6, 32)
+        }
     };
     Ok(Key { kind, bytes, len })
 }
 
 pub(crate) fn validate(record: RecordRef<'_>) -> Result<(), FrameError> {
     match record {
-        RecordRef::Gross { total, .. } => {
-            if total.as_bytes().iter().all(|byte| *byte == 0) {
-                return Err(FrameError::Refused(FrameRefused::ZeroGross));
-            }
-        }
         RecordRef::Token { value, .. } => {
             if value.continuity != 1 {
                 return Err(FrameError::Refused(FrameRefused::Continuity));
@@ -365,7 +369,9 @@ impl Writer<'_> {
 
     fn body(&mut self, record: RecordRef<'_>) {
         match record {
-            RecordRef::Gross { total, .. } => self.raw(total.as_bytes()),
+            RecordRef::Gross { total, .. } | RecordRef::IncludedTotal { total, .. } => {
+                self.raw(total.as_bytes())
+            }
             RecordRef::Token { value, .. } => {
                 self.u(6);
                 self.u(40);
@@ -490,6 +496,7 @@ mod tests {
     fn bytes(records: &[RecordRef<'_>]) -> Vec<u8> {
         // (´verif:fframe:bytes´) Supply association rows to the public normalizer.
         let mut changes = Vec::new();
+        let mut included_totals = Vec::new();
         let mut catalogue = Vec::new();
         let mut publications = Vec::new();
         let mut window_ids = Vec::new();
@@ -498,6 +505,7 @@ mod tests {
         let mut explicit_key_names = Vec::new();
         for record in records {
             match *record {
+                RecordRef::IncludedTotal { .. } => included_totals.push(*record),
                 RecordRef::Gross { .. } | RecordRef::Token { .. } | RecordRef::Gap { .. } => {
                     let predecessor = if let RecordRef::Gap {
                         asset,
@@ -589,6 +597,7 @@ mod tests {
         let request = FinalRecordsRequest {
             basis: &basis,
             changes: &changes,
+            included_totals: &included_totals,
             catalogue: &catalogue,
             publications: &publications,
         };
@@ -662,6 +671,22 @@ mod tests {
         expected.extend_from_slice(&[0, 0, 0, 0, 0, 0, 0, 1, 0]);
         assert_eq!(actual, expected);
         assert_eq!(actual.len(), 141);
+        // (´calc:fframe:fixtures´) A zero inclusion is a distinct present kind-06 frame.
+        let zero = GrossMagnitude::new(&[]);
+        let with_included = bytes(&[
+            records[0],
+            records[1],
+            RecordRef::IncludedTotal {
+                target: &target,
+                total: &zero,
+            },
+        ]);
+        expected.push(6);
+        expected.extend_from_slice(&[0, 0, 0, 0, 0, 0, 0, 32]);
+        expected.extend_from_slice(&asset_bytes);
+        expected.extend_from_slice(&[0, 0, 0, 0, 0, 0, 0, 10, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0]);
+        assert_eq!(with_included, expected);
+        assert_eq!(with_included.len(), 200);
 
         let origin = NativeOutpoint {
             transaction: handle,
@@ -863,6 +888,8 @@ mod tests {
             target: &target,
             total: &zero,
         };
+        // (´verif:fframe:controls´) Present zero has the same 59-byte frame extent.
+        assert_eq!(bytes(&[bad]).len(), 59);
         let bad_name = RecordRef::KeySet {
             name: &name[..31],
             established_length: 1,
@@ -890,8 +917,6 @@ mod tests {
         let mut destination = [0xa5; 256];
         for records in [
             &[valid, valid][..],
-            &[bad, valid],
-            &[valid, bad],
             &[valid, bad_name],
             &[valid, bad_continuity],
         ] {
