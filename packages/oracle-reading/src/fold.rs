@@ -567,6 +567,168 @@ mod tests {
         .unwrap();
         assert!(matches!(marker.total(x), TotalView::Absent(key) if key == x));
         assert!(matches!(marker.row(a), FoldView::Present(row) if row.sets().is_empty()));
+
+        // (´verif:rvalues:fold´) Literal target order and token display order
+        // disagree with reversal and with each other for these two byte pairs.
+        let mut target_low_bytes = [0; 32];
+        target_low_bytes[0] = 1;
+        target_low_bytes[31] = 200;
+        let mut target_high_bytes = [0; 32];
+        target_high_bytes[0] = 2;
+        target_high_bytes[31] = 10;
+        let target_low = OpaqueTarget::from_bytes(target_low_bytes);
+        let target_high = OpaqueTarget::from_bytes(target_high_bytes);
+        let token_display_low = TokenAsset::from_bytes(target_high_bytes);
+        let token_display_high = TokenAsset::from_bytes(target_low_bytes);
+        let ordered_totals = [
+            TargetTotal {
+                target: target_low,
+                amount: GrossAmount::from_magnitude(&[1]),
+            },
+            TargetTotal {
+                target: target_high,
+                amount: GrossAmount::from_magnitude(&[1]),
+            },
+        ];
+        let ordered_tokens = [
+            TokenRow {
+                asset: token_display_low,
+                sets: &[set(1)],
+            },
+            TokenRow {
+                asset: token_display_high,
+                sets: &[set(2)],
+            },
+        ];
+        let mut ordered_fold = FoldState::from_origin(&OriginValues {
+            word: word(0),
+            totals: &ordered_totals,
+            tokens: &ordered_tokens,
+        })
+        .unwrap();
+        {
+            let mut totals_view = ordered_fold.totals();
+            assert_eq!(totals_view.next().map(|(key, _)| key), Some(target_low));
+            assert_eq!(totals_view.next().map(|(key, _)| key), Some(target_high));
+            assert!(totals_view.next().is_none());
+            let mut rows_view = ordered_fold.rows();
+            assert_eq!(
+                rows_view.next().map(|(key, _)| key),
+                Some(token_display_high)
+            );
+            assert_eq!(
+                rows_view.next().map(|(key, _)| key),
+                Some(token_display_low)
+            );
+            assert!(rows_view.next().is_none());
+        }
+        assert!(matches!(
+            FoldState::from_origin(&OriginValues {
+                word: word(0),
+                totals: &[ordered_totals[1], ordered_totals[0]],
+                tokens: &ordered_tokens,
+            }),
+            Err(FoldFault {
+                kind: FoldFaultKind::Refused(RefusedChange::Order)
+            })
+        ));
+        assert!(matches!(
+            FoldState::from_origin(&OriginValues {
+                word: word(0),
+                totals: &ordered_totals,
+                tokens: &[ordered_tokens[1], ordered_tokens[0]],
+            }),
+            Err(FoldFault {
+                kind: FoldFaultKind::Refused(RefusedChange::Order)
+            })
+        ));
+        let ordered_contributions = [
+            TargetContribution {
+                target: target_low,
+                amount: GrossAmount::from_magnitude(&[2]),
+            },
+            TargetContribution {
+                target: target_high,
+                amount: GrossAmount::from_magnitude(&[2]),
+            },
+        ];
+        let ordered_replacements = [
+            Replacement {
+                asset: token_display_low,
+                sets: &[set(3)],
+            },
+            Replacement {
+                asset: token_display_high,
+                sets: &[set(4)],
+            },
+        ];
+        assert!(matches!(
+            ordered_fold.apply_entry(&EntryValues {
+                word: word(1),
+                contributions: &[ordered_contributions[1], ordered_contributions[0]],
+                new_tokens: &[],
+                replacements: &ordered_replacements,
+            }),
+            Err(FoldFault {
+                kind: FoldFaultKind::Refused(RefusedChange::Order)
+            })
+        ));
+        assert!(matches!(
+            ordered_fold.apply_entry(&EntryValues {
+                word: word(1),
+                contributions: &ordered_contributions,
+                new_tokens: &[],
+                replacements: &[ordered_replacements[1], ordered_replacements[0]],
+            }),
+            Err(FoldFault {
+                kind: FoldFaultKind::Refused(RefusedChange::Order)
+            })
+        ));
+        assert_eq!(ordered_fold.word(), word(0));
+        ordered_fold
+            .apply_entry(&EntryValues {
+                word: word(1),
+                contributions: &ordered_contributions,
+                new_tokens: &[],
+                replacements: &ordered_replacements,
+            })
+            .unwrap();
+        assert!(
+            matches!(ordered_fold.total(target_low), TotalView::Present(value) if value.amount().magnitude() == [3])
+        );
+        assert!(
+            matches!(ordered_fold.total(target_high), TotalView::Present(value) if value.amount().magnitude() == [3])
+        );
+        assert!(
+            matches!(ordered_fold.row(token_display_low), FoldView::Present(row) if row.sets() == [set(3)])
+        );
+        assert!(
+            matches!(ordered_fold.row(token_display_high), FoldView::Present(row) if row.sets() == [set(4)])
+        );
+
+        // A token-only Entry advances the word while both target totals stay put.
+        ordered_fold
+            .apply_entry(&EntryValues {
+                word: word(2),
+                contributions: &[],
+                new_tokens: &[],
+                replacements: &[Replacement {
+                    asset: token_display_low,
+                    sets: &[set(5)],
+                }],
+            })
+            .unwrap();
+        assert_eq!(ordered_fold.word(), word(2));
+        assert!(
+            matches!(ordered_fold.total(target_low), TotalView::Present(value) if value.amount().magnitude() == [3])
+        );
+        assert!(
+            matches!(ordered_fold.total(target_high), TotalView::Present(value) if value.amount().magnitude() == [3])
+        );
+        assert_eq!(ordered_fold.totals().count(), 2);
+        assert!(
+            matches!(ordered_fold.row(token_display_low), FoldView::Present(row) if row.sets() == [set(5)])
+        );
         assert!(matches!(
             FoldState::from_origin(&OriginValues {
                 word: word(0),

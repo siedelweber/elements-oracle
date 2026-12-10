@@ -417,8 +417,16 @@ fn final_record_associations() {
 fn final_record_order() {
     // (´verif:fnormcheck:order´)
     let fixture = basis();
-    let first = NativeAsset::from_bytes(core::array::from_fn(|i| i as u8));
-    let second = NativeAsset::from_bytes(core::array::from_fn(|i| 255 - i as u8));
+    // (´verif:fnormcheck:order´) Literal order is first, second; reversing
+    // each key's bytes would reverse that relation.
+    let mut first_bytes = [0; 32];
+    first_bytes[0] = 1;
+    first_bytes[31] = 200;
+    let first = NativeAsset::from_bytes(first_bytes);
+    let mut second_bytes = [0; 32];
+    second_bytes[0] = 2;
+    second_bytes[31] = 10;
+    let second = NativeAsset::from_bytes(second_bytes);
     let nine = gross(&[9]);
     let ten = gross(&[10]);
     let changes = [
@@ -454,6 +462,39 @@ fn final_record_order() {
     assert_eq!(left_bytes[59], 0);
     assert_eq!(&left_bytes[68..100], second.as_bytes());
     assert!(left_bytes[118..].iter().all(|byte| *byte == 0x5a));
+
+    // (´verif:fnormcheck:order´) Equal key bytes in different kinds remain
+    // separate records, ranked Gross, Token, then the Token's Window.
+    let same_key_changes = [
+        changes[1],
+        FinalRecordChange {
+            predecessor: PriorRecord::Absent,
+            final_value: token(&first, [4; 32]),
+        },
+    ];
+    let same_key_catalogue = [RecordRef::Window {
+        identity: &[4; 32],
+        names: &[],
+    }];
+    let (result, bytes) = outcome(&request(
+        &fixture,
+        &same_key_changes,
+        &same_key_catalogue,
+        &[],
+    ));
+    assert_eq!(
+        result,
+        FinalRecordsOutcome::Framed {
+            count: 3,
+            written: 419,
+        }
+    );
+    assert_eq!(bytes[0], 0);
+    assert_eq!(&bytes[9..41], first.as_bytes());
+    assert_eq!(bytes[59], 1);
+    assert_eq!(&bytes[68..100], first.as_bytes());
+    assert_eq!(bytes[353], 3);
+    assert!(bytes[419..].iter().all(|byte| *byte == 0x5a));
 
     let name = [6; 32];
     let p2 = FinalPublication {
