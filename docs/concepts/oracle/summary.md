@@ -99,7 +99,7 @@ A later join:                U       V become reached
 
 **Rule (Contradicted premise)** · `rule:oraclesummary:contradiction` When a premise is demonstrably contradicted, the driver stops completing movements of that scope and submits the whole-scope stop in (`proposal:oraclestore:reliance-stop`). The stop takes effect for other readers when its write is acknowledged; it does not invalidate retained results under their recorded bases (`cav:oraclestore:stop-basis`). An audit writes the stop before reporting its result, and a failed or uncertain save panics; recovery resolves its state before the audit may be treated as complete (`proto:oraclestore:stop-write`). Audit or rebuilding does not edit established values or relabel the contradiction as a marker error (`cond:oraclesummary:premises`), (`gate:oraclestore:repair`).
 
-**Corollary (Fork reuse)** · `cor:oraclesummary:forks` A justified branch containing p has the same semantic S(p). A branch omitting p resumes from the last movement it shares with p's branch, or from its own issuance (`lem:oraclesummary:ancestors`). Reuse still renews evidence for the place at which the answer is relied on (`rule:oraclegraph:reliance`).
+**Corollary (Fork reuse)** · `cor:oraclesummary:forks` A justified branch containing p has the same semantic S(p). A branch omitting p resumes from the last movement it shares with p's branch, or from its own issuance (`lem:oraclesummary:ancestors`). Reuse still renews evidence for the place at which the answer is relied on (`rule:oraclegraph:reliance`), (`cor:oraclelaw:reading-prefix`).
 
 ## What forgetting saves, and what it does not · `sec:oraclesummary:cost`
 
