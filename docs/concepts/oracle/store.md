@@ -14,12 +14,12 @@
 
 |Kind|Key within scope|Accumulated value|Reader|
 |----|----------------|-----------------|------|
-|Gross|Opaque target|Exact positive integer|Producer and amount lookup|
+|Gross|Opaque target|Exact nonnegative integer, with presence retained|Producer and amount lookup|
 |Token|Raw asset identifier|Origin, F certificate, current window, gap endpoints|Producer and token lookup|
 |Gap|Asset and missing handle|Named neighbours and pending window|Producer|
 |Window|Canonical set-list identity|Immutable parts|Producer and publication delivery|
 |KeySet|Public name|Immutable document bytes|Preparation and delivery|
-|Movement|Transaction identity|Parent and digest, boundary, word, publication positions/names, completion|Navigation, guard and audit|
+|Movement|Transaction identity|Parent and digest, boundary, word, included totals, publication positions/names, completion|Navigation, guard and audit|
 
 **Proposal (Update named gap links)** · `proposal:oraclestore:gaps` Closing a gap changes its neighbours and pending-window reference, writes its logical removal and updates the token's endpoints when needed, without renumbering later gaps or copying an entire path (`lem:oraclesummary:collapse`), (`def:oraclestore:keys`).
 
@@ -43,11 +43,11 @@
 
 ## Complete changes, then expose them · `sec:oraclestore:completion`
 
-**Definition (Canonical logical changes)** · `def:oraclestore:delta` The delta contains a record exactly where the final visible value differs from its parent's visible value, treating a tombstone and a never-written key as the same absence; temporary changes restored before completion write nothing. Required logical object/publication associations and named gap links follow the fixed recipe, independently of physical first insertion, batches or proof work (`proposal:oraclestore:versions`), (`lem:oraclesummary:ancestors`).
+**Definition (Canonical logical changes)** · `def:oraclestore:delta` Accumulated-state changes contain a record exactly where the final visible value differs from its parent's value, treating a tombstone and a never-written key as the same absence. Present zero differs from absence. Temporary accumulated changes restored before completion write nothing. Separately, the movement records its complete included-total mapping I_m: a zero inclusion for an already-present target is part of what this movement reports, not a redundant cumulative delta to omit. Required logical object/publication associations and named gap links follow the fixed recipe independently of physical insertion, batching or proof work. Concrete framing of the accumulated changes and included-total records belongs to design (`proposal:oraclestore:versions`), (`def:oraclelaw:included-total`), (`def:oraclelaw:model`), (`lem:oraclesummary:ancestors`).
 
 **Proposition (Deterministic records and digest)** · `prop:oraclestore:determinism` Fixed scope, parent and movement ancestry determine one S, one canonical logical delta and one parent-linked digest, regardless of caches, packing or discovery order (`def:oraclestore:delta`), (`lem:oraclesummary:ancestors`).
 
-**Proof (Canonicalize meaning rather than work)** · `pf:oraclestore:determinism` Apply the fixed summary rules, compare final values with the parent, order changed keys and references by the fixed recipe and hash their complete framing with the parent's digest; equal set bytes use equal names without selecting a producer representative (`def:oraclestore:delta`).
+**Proof (Canonicalize meaning rather than work)** · `pf:oraclestore:determinism` The fixed summary rules determine the final cumulative values and the movement's included-total mapping, including its zero rows. Compare accumulated values with the parent, retain every included-total coordinate, order those records and required references by the fixed recipe and hash their complete framing with the parent's digest. Equal set bytes use equal names without selecting a producer representative. Discovery order changes neither included-output occurrence nor its total (`def:oraclestore:delta`), (`def:oraclelaw:included-total`).
 
 **Invariant (Same subject, same records)** · `inv:oraclestore:same-records` Equal scope and movement ancestry give equal state, canonical logical records and parent-linked digest. Implementations preserve the fixed semantic recipes and ordering in (`def:oraclestore:delta`), (`def:oraclestore:ordinal`) and (`prop:oraclestore:determinism`), regardless of discovery order, batching or caches. The argument is (`pf:oraclestore:determinism`): canonicalize the final meaning, not physical insertion history. This does not equate different scopes, sibling ancestry, evidence transcripts or physical layouts; changed recipes require the scope change in (`rule:composition:versions`). Adoption is recorded in (`dec:oraclestore:same-records-adoption`).
 
@@ -95,7 +95,7 @@
 
 ## Questions, not a storage implementation · `sec:oraclestore:questions`
 
-**Requirement (Reader question)** · `req:oraclestore:lookup` At one completed movement, answer each supplied sorted token asset identifier with requested amount/key coordinates or established nonmembership with complete query coverage, without requiring enumeration of other tokens or history. The applicable reliance-stop check is part of this answer (`cor:oraclestore:history`), (`proposal:oraclestore:reliance-stop`).
+**Requirement (Reader question)** · `req:oraclestore:lookup` At one completed movement, answer supplied target questions for included totals or cumulative totals, and supplied token asset questions for token/key coordinates, with complete query coverage and without enumeration of unrelated coordinates or history. Preserve present zero, warranted absence and unavailable evidence as distinct answers. The applicable reliance-stop check is part of the answer (`def:oracleanswers:token-key`), (`cor:oraclestore:history`), (`proposal:oraclestore:reliance-stop`).
 
 **Condition (When absence is warranted)** · `cond:oraclestore:absence` A negative answer requires the complete applicable version and query cover; a tombstone on that path establishes absence from its movement onwards and ends the search, while a sibling's tombstone hides nothing. An unknown version, unavailable bytes, applicable stop or unsupported interpretation is inability (`req:oraclestore:lookup`).
 
@@ -121,7 +121,7 @@
 
 **Calculation (Cadence changes the burst)** · `calc:oraclestore:cadence` A workload of 10⁹ transactions in a 365-day year averages 31.71/s. If all enter the marker's reach, daily, hourly or minute marker cadence gives 365, 8,760 or 525,600 movements importing an average of about 2,739,726, 114,155 or 1,903 transactions respectively; one movement per transaction gives one on average (`recall:oraclestore:capacity`). These averages are not bounds on joins. Output and declaration populations must be stated separately to derive record counts.
 
-**Corollary (One final value per changed key)** · `cor:oraclestore:write-count` The canonical delta writes each changed logical key once and writes no unchanged key, regardless of how many temporary updates produced it (`def:oraclestore:delta`).
+**Corollary (One final value per changed key)** · `cor:oraclestore:write-count` The accumulated-state portion writes each changed logical key once and no unchanged key, regardless of temporary updates. The movement's included-total portion separately records every target in D_m once, including a zero whose cumulative value is unchanged. The two populations count different information (`def:oraclestore:delta`), (`def:oraclelaw:included-total`).
 
 **Conjecture (Cost of the demand projection)** · `conj:oraclestore:cost` Subquadratic forward evaluation needs persistent applicable memos, incidence charging and bounded index amplification, with cold repeats, forks, deliveries and repeated questions counted separately; no such work bound implies a latency promise (`arg:oraclesummary:incidences`), (`req:oraclestore:memos`).
 
