@@ -136,6 +136,7 @@ static SCOPE_B: Scope = Scope(2);
 #[derive(Default)]
 struct Case {
     missing: Option<(SelectionLocation, SelectionRole)>,
+    also_missing: Option<(SelectionLocation, SelectionRole)>,
     missing_projection: bool,
     unsupported: Option<SelectionRole>,
     support_other: bool,
@@ -164,11 +165,11 @@ fn marker(pending: bool, different: bool) -> MarkerSelection<'static, Counted> {
 }
 
 fn selection_values(
-    missing: Option<SelectionRole>,
+    missing: [Option<SelectionRole>; 2],
     different: Option<SelectionRole>,
     pending: bool,
 ) -> SelectionValues<'static, Counted> {
-    let has = |role| missing != Some(role);
+    let has = |role| !missing.contains(&Some(role));
     let alt = |role| different == Some(role);
     SelectionValues {
         genesis: has(SelectionRole::Genesis)
@@ -225,11 +226,11 @@ fn selection_values(
 }
 
 fn claim_values(
-    missing: Option<SelectionRole>,
+    missing: [Option<SelectionRole>; 2],
     different: Option<SelectionRole>,
     pending: bool,
 ) -> ClaimValues<'static, Counted> {
-    let has = |role| missing != Some(role);
+    let has = |role| !missing.contains(&Some(role));
     let alt = |role| different == Some(role);
     ClaimValues {
         genesis: has(SelectionRole::Genesis)
@@ -271,9 +272,9 @@ fn claim_values(
     }
 }
 
-fn at(case: &Case, location: SelectionLocation) -> Option<SelectionRole> {
-    case.missing
-        .and_then(|(found, role)| (found == location).then_some(role))
+fn at(case: &Case, location: SelectionLocation) -> [Option<SelectionRole>; 2] {
+    [case.missing, case.also_missing]
+        .map(|entry| entry.and_then(|(found, role)| (found == location).then_some(role)))
 }
 
 fn run(case: &Case) -> (SelectionOutcome, usize) {
@@ -298,8 +299,8 @@ fn run(case: &Case) -> (SelectionOutcome, usize) {
         case.original_pending,
     );
     let support = SelectionSupport::<Counted> {
-        interpretation: (at(case, SelectionLocation::Support)
-            != Some(SelectionRole::Interpretation))
+        interpretation: (!at(case, SelectionLocation::Support)
+            .contains(&Some(SelectionRole::Interpretation)))
         .then_some(if case.support_other {
             &INTERPRETATION_B
         } else {
@@ -323,13 +324,13 @@ fn run(case: &Case) -> (SelectionOutcome, usize) {
         SelectionClaim::Complete(&CLAIM_A)
     };
     let association = ClaimAssociation {
-        claim: (at(case, SelectionLocation::Applicability) != Some(SelectionRole::Claim))
+        claim: (!at(case, SelectionLocation::Applicability).contains(&Some(SelectionRole::Claim)))
             .then_some(claim),
-        applicability: (at(case, SelectionLocation::Applicability)
-            != Some(SelectionRole::Applicability))
+        applicability: (!at(case, SelectionLocation::Applicability)
+            .contains(&Some(SelectionRole::Applicability)))
         .then_some(&applicability_basis),
-        premise_account: (at(case, SelectionLocation::Applicability)
-            != Some(SelectionRole::PremiseAccount))
+        premise_account: (!at(case, SelectionLocation::Applicability)
+            .contains(&Some(SelectionRole::PremiseAccount)))
         .then_some(if case.other_account {
             &ACCOUNT_B
         } else {
@@ -365,22 +366,23 @@ fn run(case: &Case) -> (SelectionOutcome, usize) {
         values: &intent_values,
         change: if case.replacement {
             SelectionChange::Replacement {
-                original: (at(case, SelectionLocation::Original) != Some(SelectionRole::Original))
-                    .then_some(&original),
+                original: (!at(case, SelectionLocation::Original)
+                    .contains(&Some(SelectionRole::Original)))
+                .then_some(&original),
             }
         } else {
             SelectionChange::Initial
         },
     };
     let basis = AvailableSelectionBasis {
-        support: (!(at(case, SelectionLocation::Support) == Some(SelectionRole::Support)
+        support: (!(at(case, SelectionLocation::Support).contains(&Some(SelectionRole::Support))
             && case.missing_projection))
             .then_some(&support),
         applicability: (!(at(case, SelectionLocation::Applicability)
-            == Some(SelectionRole::Applicability)
+            .contains(&Some(SelectionRole::Applicability))
             && case.missing_projection))
             .then_some(&association),
-        scope: (!(at(case, SelectionLocation::Scope) == Some(SelectionRole::Scope)
+        scope: (!(at(case, SelectionLocation::Scope).contains(&Some(SelectionRole::Scope))
             && case.missing_projection))
             .then_some(&scope),
     };
@@ -476,6 +478,126 @@ fn missing_selection_roles_before_comparisons() {
             run(&case),
             (
                 SelectionOutcome::Need(SelectionNeed::Missing(location, role)),
+                0
+            )
+        );
+    }
+
+    // (´tab:sccheck:precedence´) Two absent roles expose the order within
+    // each value row as well as the order of the five presence rows.
+    for location in [
+        SelectionLocation::Intent,
+        SelectionLocation::Applicability,
+        SelectionLocation::Scope,
+        SelectionLocation::Original,
+    ] {
+        let list = if location == SelectionLocation::Applicability {
+            claim_roles
+        } else {
+            &roles[..]
+        };
+        for pair in list.windows(2) {
+            let case = Case {
+                missing: Some((location, pair[0])),
+                also_missing: Some((location, pair[1])),
+                replacement: true,
+                ..Case::default()
+            };
+            assert_eq!(
+                run(&case),
+                (
+                    SelectionOutcome::Need(SelectionNeed::Missing(location, pair[0])),
+                    0
+                )
+            );
+        }
+    }
+    for (first, second, projection) in [
+        (
+            (SelectionLocation::Intent, SelectionRole::NamingRecipe),
+            (SelectionLocation::Support, SelectionRole::Support),
+            true,
+        ),
+        (
+            (SelectionLocation::Support, SelectionRole::Support),
+            (SelectionLocation::Support, SelectionRole::Interpretation),
+            true,
+        ),
+        (
+            (SelectionLocation::Support, SelectionRole::Interpretation),
+            (SelectionLocation::Applicability, SelectionRole::Claim),
+            false,
+        ),
+        (
+            (
+                SelectionLocation::Applicability,
+                SelectionRole::Applicability,
+            ),
+            (SelectionLocation::Applicability, SelectionRole::Claim),
+            true,
+        ),
+        (
+            (SelectionLocation::Applicability, SelectionRole::Claim),
+            (
+                SelectionLocation::Applicability,
+                SelectionRole::Applicability,
+            ),
+            false,
+        ),
+        (
+            (
+                SelectionLocation::Applicability,
+                SelectionRole::Applicability,
+            ),
+            (
+                SelectionLocation::Applicability,
+                SelectionRole::PremiseAccount,
+            ),
+            false,
+        ),
+        (
+            (
+                SelectionLocation::Applicability,
+                SelectionRole::PremiseAccount,
+            ),
+            (SelectionLocation::Applicability, SelectionRole::Genesis),
+            false,
+        ),
+        (
+            (
+                SelectionLocation::Applicability,
+                SelectionRole::ReadingProfile,
+            ),
+            (SelectionLocation::Scope, SelectionRole::Scope),
+            true,
+        ),
+        (
+            (SelectionLocation::Scope, SelectionRole::Scope),
+            (SelectionLocation::Scope, SelectionRole::Genesis),
+            true,
+        ),
+        (
+            (SelectionLocation::Scope, SelectionRole::NamingRecipe),
+            (SelectionLocation::Original, SelectionRole::Original),
+            false,
+        ),
+        (
+            (SelectionLocation::Original, SelectionRole::Original),
+            (SelectionLocation::Original, SelectionRole::Genesis),
+            false,
+        ),
+    ] {
+        let case = Case {
+            missing: Some(first),
+            also_missing: Some(second),
+            missing_projection: projection,
+            replacement: true,
+            ..Case::default()
+        };
+        assert_eq!(
+            run(&case),
+            (
+                SelectionOutcome::Need(SelectionNeed::Missing(first.0, first.1)),
                 0
             )
         );

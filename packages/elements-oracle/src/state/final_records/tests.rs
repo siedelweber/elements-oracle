@@ -412,9 +412,9 @@ fn final_record_associations() {
     assert!(bytes.iter().all(|byte| *byte == 0x5a));
 }
 
-/// ´test:unit:final-record-order´
+/// ´test:unit:final-record-kind-and-target-order´
 #[test]
-fn final_record_order() {
+fn final_record_kind_and_target_order() {
     // (´verif:fnormcheck:order´)
     let fixture = basis();
     // (´verif:fnormcheck:order´) Literal order is first, second; reversing
@@ -495,7 +495,13 @@ fn final_record_order() {
     assert_eq!(&bytes[68..100], first.as_bytes());
     assert_eq!(bytes[353], 3);
     assert!(bytes[419..].iter().all(|byte| *byte == 0x5a));
+}
 
+/// ´test:unit:final-record-order´
+#[test]
+fn final_record_order() {
+    // (´verif:fnormcheck:order´)
+    let fixture = basis();
     let name = [6; 32];
     let p2 = FinalPublication {
         record: RecordRef::Publication {
