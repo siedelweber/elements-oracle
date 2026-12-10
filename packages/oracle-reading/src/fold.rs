@@ -438,136 +438,9 @@ mod tests {
         CommitmentWord::from_bytes(bytes)
     }
 
-    /// ´test:unit:fold-is-atomic-and-empty-change-advances-word´
+    /// ´test:unit:fold-orders-are-domain-specific´
     #[test]
-    fn fold_is_atomic_and_empty_change_advances_word() {
-        // (´verif:rvalues:fold´) (´ex:rvalues:fold´)
-        let x = target(1);
-        let y = target(2);
-        let a = asset(1);
-        let b = TokenAsset::from_bytes(*x.as_bytes());
-        let totals = [TargetTotal {
-            target: x,
-            amount: GrossAmount::from_magnitude(&[255; 8]),
-        }];
-        let tokens = [TokenRow {
-            asset: a,
-            sets: &[set(1), set(2)],
-        }];
-        let mut fold = FoldState::from_origin(&OriginValues {
-            word: word(0),
-            totals: &totals,
-            tokens: &tokens,
-        })
-        .unwrap();
-        assert!(matches!(fold.total(y), TotalView::Absent(t) if t == y));
-        assert!(matches!(fold.row(b), FoldView::Absent(key) if key == b));
-        let new_tokens = [TokenRow {
-            asset: b,
-            sets: &[],
-        }];
-        let contributions = [
-            TargetContribution {
-                target: x,
-                amount: GrossAmount::from_magnitude(&[1]),
-            },
-            TargetContribution {
-                target: y,
-                amount: GrossAmount::from_magnitude(&[9]),
-            },
-        ];
-        fold.apply_entry(&EntryValues {
-            word: word(1),
-            contributions: &contributions,
-            new_tokens: &new_tokens,
-            replacements: &[Replacement {
-                asset: a,
-                sets: &[set(3)],
-            }],
-        })
-        .unwrap();
-        let TotalView::Present(total) = fold.total(x) else {
-            panic!("total");
-        };
-        assert_eq!(total.amount().magnitude(), &[1, 0, 0, 0, 0, 0, 0, 0, 0]);
-        let TotalView::Present(total) = fold.total(y) else {
-            panic!("new total");
-        };
-        assert_eq!(total.amount().magnitude(), &[9]);
-        let FoldView::Present(row) = fold.row(a) else {
-            panic!("old token");
-        };
-        assert_eq!(row.sets(), &[set(3)]);
-        assert!(matches!(fold.row(b), FoldView::Present(row) if row.sets().is_empty()));
-        assert_eq!(fold.word(), word(1));
-        fold.apply_entry(&EntryValues {
-            word: word(2),
-            contributions: &[],
-            new_tokens: &[],
-            replacements: &[],
-        })
-        .unwrap();
-        assert_eq!(fold.word(), word(2));
-        assert!(matches!(
-            fold.apply_entry(&EntryValues {
-                word: word(3),
-                contributions: &[TargetContribution {
-                    target: x,
-                    amount: GrossAmount::from_magnitude(&[0])
-                }],
-                new_tokens: &[],
-                replacements: &[],
-            }),
-            Err(FoldFault {
-                kind: FoldFaultKind::Refused(RefusedChange::ZeroIncrement)
-            })
-        ));
-        assert!(matches!(
-            fold.apply_entry(&EntryValues {
-                word: word(3),
-                contributions: &[
-                    TargetContribution {
-                        target: x,
-                        amount: GrossAmount::from_magnitude(&[1])
-                    },
-                    TargetContribution {
-                        target: x,
-                        amount: GrossAmount::from_magnitude(&[0])
-                    },
-                ],
-                new_tokens: &[],
-                replacements: &[],
-            }),
-            Err(FoldFault {
-                kind: FoldFaultKind::Refused(RefusedChange::DuplicateChange)
-            })
-        ));
-        assert_eq!(fold.word(), word(2));
-        assert!(matches!(
-            FoldState::from_origin(&OriginValues {
-                word: word(0),
-                totals: &[TargetTotal {
-                    target: x,
-                    amount: GrossAmount::from_magnitude(&[])
-                }],
-                tokens: &tokens,
-            }),
-            Err(FoldFault {
-                kind: FoldFaultKind::Refused(RefusedChange::ZeroTotal)
-            })
-        ));
-        let marker = FoldState::from_origin(&OriginValues {
-            word: word(0),
-            totals: &[],
-            tokens: &[TokenRow {
-                asset: a,
-                sets: &[],
-            }],
-        })
-        .unwrap();
-        assert!(matches!(marker.total(x), TotalView::Absent(key) if key == x));
-        assert!(matches!(marker.row(a), FoldView::Present(row) if row.sets().is_empty()));
-
+    fn fold_orders_are_domain_specific() {
         // (´verif:rvalues:fold´) Literal target order and token display order
         // disagree with reversal and with each other for these two byte pairs.
         let mut target_low_bytes = [0; 32];
@@ -707,11 +580,15 @@ mod tests {
         );
 
         // A token-only Entry advances the word while both target totals stay put.
+        let recognized_token = asset(9);
         ordered_fold
             .apply_entry(&EntryValues {
                 word: word(2),
                 contributions: &[],
-                new_tokens: &[],
+                new_tokens: &[TokenRow {
+                    asset: recognized_token,
+                    sets: &[],
+                }],
                 replacements: &[Replacement {
                     asset: token_display_low,
                     sets: &[set(5)],
@@ -729,6 +606,146 @@ mod tests {
         assert!(
             matches!(ordered_fold.row(token_display_low), FoldView::Present(row) if row.sets() == [set(5)])
         );
+        assert!(matches!(
+            ordered_fold.row(recognized_token),
+            FoldView::Present(row) if row.sets().is_empty()
+        ));
+        assert!(matches!(
+            ordered_fold.total(OpaqueTarget::from_bytes(*recognized_token.as_bytes())),
+            TotalView::Absent(_)
+        ));
+    }
+
+    /// ´test:unit:fold-is-atomic-and-empty-change-advances-word´
+    #[test]
+    fn fold_is_atomic_and_empty_change_advances_word() {
+        // (´verif:rvalues:fold´) (´ex:rvalues:fold´)
+        let x = target(1);
+        let y = target(2);
+        let a = asset(1);
+        let b = TokenAsset::from_bytes(*x.as_bytes());
+        let totals = [TargetTotal {
+            target: x,
+            amount: GrossAmount::from_magnitude(&[255; 8]),
+        }];
+        let tokens = [TokenRow {
+            asset: a,
+            sets: &[set(1), set(2)],
+        }];
+        let mut fold = FoldState::from_origin(&OriginValues {
+            word: word(0),
+            totals: &totals,
+            tokens: &tokens,
+        })
+        .unwrap();
+        assert!(matches!(fold.total(y), TotalView::Absent(t) if t == y));
+        assert!(matches!(fold.row(b), FoldView::Absent(key) if key == b));
+        let new_tokens = [TokenRow {
+            asset: b,
+            sets: &[],
+        }];
+        let contributions = [
+            TargetContribution {
+                target: x,
+                amount: GrossAmount::from_magnitude(&[1]),
+            },
+            TargetContribution {
+                target: y,
+                amount: GrossAmount::from_magnitude(&[9]),
+            },
+        ];
+        fold.apply_entry(&EntryValues {
+            word: word(1),
+            contributions: &contributions,
+            new_tokens: &new_tokens,
+            replacements: &[Replacement {
+                asset: a,
+                sets: &[set(3)],
+            }],
+        })
+        .unwrap();
+        let TotalView::Present(total) = fold.total(x) else {
+            panic!("total");
+        };
+        assert_eq!(total.amount().magnitude(), &[1, 0, 0, 0, 0, 0, 0, 0, 0]);
+        let TotalView::Present(total) = fold.total(y) else {
+            panic!("new total");
+        };
+        assert_eq!(total.amount().magnitude(), &[9]);
+        let FoldView::Present(row) = fold.row(a) else {
+            panic!("old token");
+        };
+        assert_eq!(row.sets(), &[set(3)]);
+        assert!(matches!(fold.row(b), FoldView::Present(row) if row.sets().is_empty()));
+        assert_eq!(fold.word(), word(1));
+        fold.apply_entry(&EntryValues {
+            word: word(2),
+            contributions: &[],
+            new_tokens: &[],
+            replacements: &[],
+        })
+        .unwrap();
+        assert_eq!(fold.word(), word(2));
+        assert!(matches!(
+            fold.apply_entry(&EntryValues {
+                word: word(3),
+                contributions: &[TargetContribution {
+                    target: x,
+                    amount: GrossAmount::from_magnitude(&[0])
+                }],
+                new_tokens: &[],
+                replacements: &[],
+            }),
+            Err(FoldFault {
+                kind: FoldFaultKind::Refused(RefusedChange::ZeroIncrement)
+            })
+        ));
+        assert!(matches!(
+            fold.apply_entry(&EntryValues {
+                word: word(3),
+                contributions: &[
+                    TargetContribution {
+                        target: x,
+                        amount: GrossAmount::from_magnitude(&[1])
+                    },
+                    TargetContribution {
+                        target: x,
+                        amount: GrossAmount::from_magnitude(&[0])
+                    },
+                ],
+                new_tokens: &[],
+                replacements: &[],
+            }),
+            Err(FoldFault {
+                kind: FoldFaultKind::Refused(RefusedChange::DuplicateChange)
+            })
+        ));
+        assert_eq!(fold.word(), word(2));
+        assert!(matches!(
+            FoldState::from_origin(&OriginValues {
+                word: word(0),
+                totals: &[TargetTotal {
+                    target: x,
+                    amount: GrossAmount::from_magnitude(&[])
+                }],
+                tokens: &tokens,
+            }),
+            Err(FoldFault {
+                kind: FoldFaultKind::Refused(RefusedChange::ZeroTotal)
+            })
+        ));
+        let marker = FoldState::from_origin(&OriginValues {
+            word: word(0),
+            totals: &[],
+            tokens: &[TokenRow {
+                asset: a,
+                sets: &[],
+            }],
+        })
+        .unwrap();
+        assert!(matches!(marker.total(x), TotalView::Absent(key) if key == x));
+        assert!(matches!(marker.row(a), FoldView::Present(row) if row.sets().is_empty()));
+
         assert!(matches!(
             FoldState::from_origin(&OriginValues {
                 word: word(0),

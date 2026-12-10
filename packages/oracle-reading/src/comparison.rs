@@ -648,7 +648,37 @@ mod tests {
             read(&many_operands, &many_position, &()).outcome,
             Outcome::Compared(checks) if !checks.authority()
         ));
-        for (reservation, route) in [(36, "run merge"), (37, "run directory")] {
+        // (´verif:rvalues:resources´) The read's whole reservation count is pinned, so any
+        // change fails loudly before the memo failure positions can drift.
+        let mut first_success = None;
+        for allowed in 0..=64 {
+            crate::storage::fail_after(Some(allowed));
+            let attempt = std::panic::catch_unwind(|| read(&many_operands, &many_position, &()));
+            crate::storage::fail_after(None);
+            match attempt {
+                Ok(answer) => {
+                    assert!(matches!(answer.outcome, Outcome::Compared(_)));
+                    first_success = Some(allowed);
+                    break;
+                }
+                Err(panic) => assert_eq!(
+                    panic.downcast_ref::<&str>(),
+                    Some(&"unable to allocate more memory")
+                ),
+            }
+        }
+        assert_eq!(
+            first_success,
+            Some(42),
+            "reservation count changed; re-derive the third run merge and run directory"
+        );
+        let total_reservations = first_success.expect("reservation count established");
+        // After the eighth question's third run merge and run directory come only the
+        // ninth question's carry and the naming batch.
+        for (reservation, route) in [
+            (total_reservations - 4, "run merge"),
+            (total_reservations - 3, "run directory"),
+        ] {
             crate::storage::fail_after(Some(reservation));
             let failed = std::panic::catch_unwind(|| read(&many_operands, &many_position, &()));
             crate::storage::fail_after(None);
