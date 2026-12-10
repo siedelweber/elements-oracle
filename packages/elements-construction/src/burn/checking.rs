@@ -297,7 +297,7 @@ fn check_outputs<N: BurnNativeTypes>(
         match &output.role {
             OutputRole::Burn {
                 effect_index,
-                token,
+                target,
                 version,
                 ..
             } => {
@@ -306,7 +306,7 @@ fn check_outputs<N: BurnNativeTypes>(
                     .get(*effect_index)
                     .ok_or_else(|| inconsistent(ReportRole::Effect(*effect_index)))?;
                 if !asset_eq(output.asset, view.burn_asset)
-                    || !asset_eq(*token, effect.token)
+                    || *target != effect.target
                     || !version_eq(*version, effect.version)
                     || !amount_eq(output.amount, effect.amount)
                 {

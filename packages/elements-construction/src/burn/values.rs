@@ -1,13 +1,13 @@
 //! Borrowed burn intent over opaque native roles (´schema:bvalues:view´).
 
 use elements_oracle::border::FamilyVersion;
-use elements_witness_types::NativeAsset;
+use elements_witness_types::{BurnTarget, NativeAsset};
 
 use super::port::BurnNativeTypes;
 pub use crate::amounts::UnsignedMagnitude;
 
 pub struct BurnEffect<'a> {
-    pub token: NativeAsset,
+    pub target: BurnTarget,
     pub amount: UnsignedMagnitude<'a>,
     pub version: FamilyVersion,
 }

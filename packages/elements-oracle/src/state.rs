@@ -1,6 +1,6 @@
 //! Exact gross totals over supplied coverage (´def:ftotals:amount´) (´sig:ftotals:patch´).
 
-use elements_witness_types::{NativeAsset, OutputSubject};
+use elements_witness_types::{BurnTarget, OutputSubject};
 
 use crate::predicates::BurnContribution;
 use crate::storage::{copy_slice, reserve_exact};
@@ -94,29 +94,29 @@ pub enum PriorTotal<'a> {
 /// A caller-supplied predecessor and new-reach batch (´def:ftotals:input´).
 pub struct GrossRequest<'a, B> {
     pub basis: &'a B,
-    pub priors: &'a [(NativeAsset, PriorTotal<'a>)],
+    pub priors: &'a [(BurnTarget, PriorTotal<'a>)],
     pub contributions: &'a [BurnContribution<'a>],
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum GrossRefused {
-    DuplicatePrior(NativeAsset),
-    NonpositivePrior(NativeAsset),
+    DuplicatePrior(BurnTarget),
+    NonpositivePrior(BurnTarget),
     DuplicateOutput(OutputSubject),
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum GrossUnable {
-    MissingPrior(NativeAsset),
+    MissingPrior(BurnTarget),
 }
 
 /// Private ordered changes (´sig:ftotals:patch´).
 pub struct GrossPatch {
-    entries: Vec<(NativeAsset, GrossMagnitude)>,
+    entries: Vec<(BurnTarget, GrossMagnitude)>,
 }
 
 impl GrossPatch {
-    pub fn entries(&self) -> impl Iterator<Item = (&NativeAsset, &GrossMagnitude)> {
+    pub fn entries(&self) -> impl Iterator<Item = (&BurnTarget, &GrossMagnitude)> {
         self.entries.iter().map(|(asset, value)| (asset, value))
     }
 }
@@ -159,19 +159,11 @@ fn prepared<'a, B>(
     reply
 }
 
-fn asset_update_matches(key: NativeAsset, source: NativeAsset, output: NativeAsset) -> bool {
-    key == source && key == output
-}
-
 fn insert_update(
-    entries: &mut Vec<(NativeAsset, GrossMagnitude)>,
-    key: NativeAsset,
-    source: NativeAsset,
-    output: NativeAsset,
+    entries: &mut Vec<(BurnTarget, GrossMagnitude)>,
+    key: BurnTarget,
     value: GrossMagnitude,
 ) {
-    // (´inv:composition:exact-amounts´)
-    debug_assert!(asset_update_matches(key, source, output));
     entries.push((key, value));
 }
 
@@ -234,7 +226,7 @@ fn prepare_inner<B>(request: &GrossRequest<'_, B>) -> GrossOutcome {
         .map(|pair| pair[1].2)
         .min();
     for (position, contribution) in request.contributions.iter().enumerate() {
-        let asset = contribution.raw_asset();
+        let asset = contribution.target();
         let subject = contribution.subject();
         if duplicate_output == Some(position) {
             return GrossOutcome::Refused(GrossRefused::DuplicateOutput(subject));
@@ -251,7 +243,7 @@ fn prepare_inner<B>(request: &GrossRequest<'_, B>) -> GrossOutcome {
     let mut grouped = Vec::new();
     reserve_exact(&mut grouped, request.contributions.len());
     for (position, contribution) in request.contributions.iter().enumerate() {
-        grouped.push((contribution.raw_asset(), position));
+        grouped.push((contribution.target(), position));
     }
     grouped.sort_unstable_by(|a, b| a.0.as_bytes().cmp(b.0.as_bytes()).then(a.1.cmp(&b.1)));
     let mut entries = Vec::new();
@@ -278,7 +270,7 @@ fn prepare_inner<B>(request: &GrossRequest<'_, B>) -> GrossOutcome {
             offset += 1;
         }
         if positive {
-            insert_update(&mut entries, asset, asset, asset, total);
+            insert_update(&mut entries, asset, total);
         }
     }
     GrossOutcome::Prepared(GrossPatch { entries })
@@ -292,20 +284,22 @@ mod tests {
     };
     use crate::records::{RecordRef, measure, write};
     use elements_witness_types::{
-        AssetField, BlockHash, OutputFields, Sign, TransactionId, ValueField,
+        AssetField, BlockHash, BurnTarget, NativeAsset, OutputFields, Sign, TransactionId,
+        ValueField,
     };
 
     fn contribution<'a>(
         subject: OutputSubject,
-        asset: NativeAsset,
+        target: BurnTarget,
         amount: &'a [u8],
     ) -> BurnContribution<'a> {
-        let payload = core::array::from_fn(|i| asset.as_bytes()[31 - i]);
+        let payload = *target.as_bytes();
+        let selected_asset = NativeAsset::from_bytes([7; 32]);
         let BurnResult::Contribution(result) = burn(
             subject,
             OutputFields::new(
                 &[],
-                AssetField::Explicit(asset),
+                AssetField::Explicit(selected_asset),
                 ValueField::Explicit {
                     sign: Sign::Positive,
                     magnitude: amount,
@@ -318,7 +312,7 @@ mod tests {
                 patch: 0,
                 value: payload,
             }),
-            asset,
+            selected_asset,
         ) else {
             panic!("qualified fixture")
         };
@@ -359,8 +353,8 @@ mod tests {
         // (´verif:ftotals:patch´)
         let claims = ["supplied predecessor coverage"];
         let basis = AssumedFixtureBasis::assume(BlockHash::from_bytes([1; 32]), &claims);
-        let a = NativeAsset::from_bytes([1; 32]);
-        let b = NativeAsset::from_bytes([2; 32]);
+        let a = BurnTarget::from_bytes([1; 32]);
+        let b = BurnTarget::from_bytes([2; 32]);
         let first = OutputSubject::new(TransactionId::from_bytes([3; 32]), 0);
         let second = OutputSubject::new(TransactionId::from_bytes([4; 32]), 0);
         let c1 = contribution(first, a, &[2]);
@@ -489,7 +483,7 @@ mod tests {
             GrossOutcome::Refused(GrossRefused::NonpositivePrior(key)) if *key == a
         ));
 
-        let unknown = NativeAsset::from_bytes([9; 32]);
+        let unknown = BurnTarget::from_bytes([9; 32]);
         let earlier_missing = contribution(first, unknown, &[1]);
         let repeated_later = [earlier_missing, c1, c1];
         let contribution_request = GrossRequest {
@@ -547,7 +541,7 @@ mod tests {
             Some(&"unable to allocate more memory")
         );
 
-        // (´inv:oracleanswers:grounds´) (´inv:composition:exact-amounts´)
+        // (´inv:oracleanswers:grounds´)
         let other_basis = AssumedFixtureBasis::assume(BlockHash::from_bytes([2; 32]), &claims);
         let wrong = GrossReply {
             basis: &other_basis,
@@ -556,7 +550,6 @@ mod tests {
             }),
         };
         assert!(!same_basis(&wrong, &request));
-        assert!(!asset_update_matches(a, b, a));
         #[cfg(debug_assertions)]
         {
             assert!(
@@ -576,12 +569,6 @@ mod tests {
                 })
                 .is_err()
             );
-            assert!(
-                std::panic::catch_unwind(|| {
-                    insert_update(&mut Vec::new(), a, b, a, GrossMagnitude { bytes: vec![1] });
-                })
-                .is_err()
-            );
         }
     }
 
@@ -591,7 +578,7 @@ mod tests {
         // (´verif:fframe:integration´)
         let claims = ["supplied predecessor coverage"];
         let basis = AssumedFixtureBasis::assume(BlockHash::from_bytes([1; 32]), &claims);
-        let asset = NativeAsset::from_bytes(core::array::from_fn(|i| i as u8));
+        let asset = BurnTarget::from_bytes(core::array::from_fn(|i| i as u8));
         let first = OutputSubject::new(TransactionId::from_bytes([1; 32]), 0);
         let second = OutputSubject::new(TransactionId::from_bytes([2; 32]), 0);
         let prior = [(asset, PriorTotal::Present(&[7]))];
@@ -612,7 +599,7 @@ mod tests {
             };
             let records: Vec<_> = patch
                 .entries()
-                .map(|(asset, total)| RecordRef::Gross { asset, total })
+                .map(|(target, total)| RecordRef::Gross { target, total })
                 .collect();
             let size = measure(&records).unwrap();
             assert_eq!(size.bytes, 59);

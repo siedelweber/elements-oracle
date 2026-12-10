@@ -26,6 +26,7 @@ macro_rules! native_role {
 }
 
 native_role!(NativeAsset);
+native_role!(BurnTarget);
 native_role!(TransactionId);
 native_role!(BlockHash);
 
@@ -126,22 +127,28 @@ mod tests {
         let bytes = core::array::from_fn(|i| i as u8);
         assert_ne!(bytes, core::array::from_fn(|i| bytes[31 - i]));
         let asset = NativeAsset::from_bytes(bytes);
+        let target = BurnTarget::from_bytes(bytes);
         let transaction = TransactionId::from_bytes(bytes);
         let branch = BlockHash::from_bytes(bytes);
         assert_eq!(asset.as_bytes(), &bytes);
+        assert_eq!(target.as_bytes(), &bytes);
         assert_eq!(transaction.as_bytes(), &bytes);
         assert_eq!(branch.as_bytes(), &bytes);
         assert_eq!(NativeAsset::try_from_slice(&bytes), Ok(asset));
+        assert_eq!(BurnTarget::try_from_slice(&bytes), Ok(target));
+        assert!(BurnTarget::from_bytes([0; 32]) < target);
         assert_eq!(TransactionId::try_from_slice(&bytes), Ok(transaction));
         assert_eq!(BlockHash::try_from_slice(&bytes), Ok(branch));
         for short in [&bytes[..31], &bytes[..0]] {
             assert_eq!(NativeAsset::try_from_slice(short), Err(RoleLengthError));
+            assert_eq!(BurnTarget::try_from_slice(short), Err(RoleLengthError));
             assert_eq!(TransactionId::try_from_slice(short), Err(RoleLengthError));
             assert_eq!(BlockHash::try_from_slice(short), Err(RoleLengthError));
         }
         let mut long = bytes.to_vec();
         long.push(1);
         assert_eq!(NativeAsset::try_from_slice(&long), Err(RoleLengthError));
+        assert_eq!(BurnTarget::try_from_slice(&long), Err(RoleLengthError));
         assert_eq!(TransactionId::try_from_slice(&long), Err(RoleLengthError));
         assert_eq!(BlockHash::try_from_slice(&long), Err(RoleLengthError));
         assert_ne!(

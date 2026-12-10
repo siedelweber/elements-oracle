@@ -5,8 +5,8 @@ use core::ptr;
 #[cfg(test)]
 use elements_witness_types::BlockHash;
 use elements_witness_types::{
-    AssetField, InputKind, IssuanceFields, NativeAsset, OutputFields, OutputSubject, Sign,
-    TransactionId, ValueField,
+    AssetField, BurnTarget, InputKind, IssuanceFields, NativeAsset, OutputFields, OutputSubject,
+    Sign, TransactionId, ValueField,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -89,7 +89,7 @@ pub enum Refused {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct BurnContribution<'a> {
     subject: OutputSubject,
-    raw_asset: NativeAsset,
+    target: BurnTarget,
     magnitude: &'a [u8],
 }
 
@@ -97,8 +97,8 @@ impl<'a> BurnContribution<'a> {
     pub const fn subject(&self) -> OutputSubject {
         self.subject
     }
-    pub const fn raw_asset(&self) -> NativeAsset {
-        self.raw_asset
+    pub const fn target(&self) -> BurnTarget {
+        self.target
     }
     pub const fn magnitude(&self) -> &'a [u8] {
         self.magnitude
@@ -319,32 +319,24 @@ fn burn_matches(
     contribution: &BurnContribution<'_>,
     subject: OutputSubject,
     magnitude: &[u8],
-    payload: &[u8; 32],
 ) -> bool {
     contribution.subject == subject
         && ptr::eq(contribution.magnitude.as_ptr(), magnitude.as_ptr())
         && contribution.magnitude.len() == magnitude.len()
-        && contribution
-            .raw_asset
-            .as_bytes()
-            .iter()
-            .zip(payload.iter().rev())
-            .all(|(a, b)| a == b)
 }
 
 fn make_burn<'a>(
     subject: OutputSubject,
     magnitude: &'a [u8],
-    payload: &[u8; 32],
-    raw_asset: NativeAsset,
+    target: BurnTarget,
 ) -> BurnContribution<'a> {
     let contribution = BurnContribution {
         subject,
-        raw_asset,
+        target,
         magnitude,
     };
     // (´inv:composition:exact-amounts´)
-    debug_assert!(burn_matches(&contribution, subject, magnitude, payload));
+    debug_assert!(burn_matches(&contribution, subject, magnitude));
     contribution
 }
 
@@ -372,8 +364,8 @@ pub(crate) fn burn<'a>(
     let Some(magnitude) = nonnegative_magnitude(fields.value) else {
         return BurnResult::NoContribution;
     };
-    let raw_asset = NativeAsset::from_bytes(core::array::from_fn(|i| family.value[31 - i]));
-    BurnResult::Contribution(make_burn(subject, magnitude, &family.value, raw_asset))
+    let target = BurnTarget::from_bytes(family.value);
+    BurnResult::Contribution(make_burn(subject, magnitude, target))
 }
 
 pub(crate) fn declaration(observation: FamilyObservation) -> DeclarationResult {
@@ -566,7 +558,7 @@ mod tests {
         };
         let result = burn(subject, wide_fields, observation, asset);
         assert!(
-            matches!(result, BurnResult::Contribution(c) if c.subject == subject && c.magnitude == wide && c.raw_asset.as_bytes()[0] == 31 && c.raw_asset.as_bytes()[31] == 0)
+            matches!(result, BurnResult::Contribution(c) if c.subject == subject && c.magnitude == wide && c.target().as_bytes() == &payload)
         );
         assert_eq!(
             burn(subject, wide_fields, observation, wrong_asset,),
@@ -679,7 +671,7 @@ mod tests {
         assert!(ptr::eq(answer.transaction, &request.transaction));
         assert!(same_subject(&answer, &request));
         assert!(
-            matches!(answer.outcome, LocalOutcome::Known(LocalValue::Burn(BurnResult::Contribution(c))) if c.subject == subject && c.magnitude == magnitude && c.raw_asset.as_bytes()[0] == 31)
+            matches!(answer.outcome, LocalOutcome::Known(LocalValue::Burn(BurnResult::Contribution(c))) if c.subject == subject && c.magnitude == magnitude && c.target().as_bytes() == &payload)
         );
         let version_request = LocalRequest {
             family_observation: Some(family(Family::Marker, 0, 0, 0, payload)),
@@ -750,17 +742,13 @@ mod tests {
                 ))
                 .is_err()
             );
-            let bad_asset = NativeAsset::from_bytes([0; 32]);
+            let other_magnitude = magnitude;
             let bad = BurnContribution {
                 subject,
-                raw_asset: bad_asset,
-                magnitude: &magnitude,
+                target: BurnTarget::from_bytes(payload),
+                magnitude: &other_magnitude,
             };
-            assert!(!burn_matches(&bad, subject, &magnitude, &payload));
-            assert!(
-                std::panic::catch_unwind(|| make_burn(subject, &magnitude, &payload, bad_asset))
-                    .is_err()
-            );
+            assert!(!burn_matches(&bad, subject, &magnitude));
         }
     }
 }

@@ -1,6 +1,6 @@
 //! Private framing of supplied final logical records (´def:fframe:scope´).
 
-use elements_witness_types::{NativeAsset, TransactionId};
+use elements_witness_types::{BurnTarget, NativeAsset, TransactionId};
 
 use crate::state::GrossMagnitude;
 
@@ -57,7 +57,7 @@ pub struct PublicationValue<'a> {
 #[derive(Clone, Copy)]
 pub enum RecordRef<'a> {
     Gross {
-        asset: &'a NativeAsset,
+        target: &'a BurnTarget,
         total: &'a GrossMagnitude,
     },
     Token {
@@ -224,8 +224,8 @@ impl Key {
 pub(crate) fn key(record: RecordRef<'_>) -> Result<Key, FrameError> {
     let mut bytes = [0; 64];
     let (kind, len) = match record {
-        RecordRef::Gross { asset, .. } => {
-            bytes[..32].copy_from_slice(asset.as_bytes());
+        RecordRef::Gross { target, .. } => {
+            bytes[..32].copy_from_slice(target.as_bytes());
             (0, 32)
         }
         RecordRef::Token { asset, .. } => {
@@ -530,11 +530,12 @@ mod tests {
         let asset_bytes: [u8; 32] = core::array::from_fn(|i| i as u8);
         let handle_bytes: [u8; 32] = core::array::from_fn(|i| 255 - i as u8);
         let asset = NativeAsset::from_bytes(asset_bytes);
+        let target = BurnTarget::from_bytes(asset_bytes);
         let handle = TransactionId::from_bytes(handle_bytes);
         let nine = GrossMagnitude::new(&[0, 9]);
         let records = [
             RecordRef::Gross {
-                asset: &asset,
+                target: &target,
                 total: &nine,
             },
             RecordRef::Gap {
@@ -742,15 +743,16 @@ mod tests {
     fn private_frame_controls() {
         // (´verif:fframe:controls´)
         let asset = NativeAsset::from_bytes([1; 32]);
+        let target = BurnTarget::from_bytes([1; 32]);
         let name = [2; 32];
         let zero = GrossMagnitude::new(&[]);
         let one = GrossMagnitude::new(&[1]);
         let valid = RecordRef::Gross {
-            asset: &asset,
+            target: &target,
             total: &one,
         };
         let bad = RecordRef::Gross {
-            asset: &asset,
+            target: &target,
             total: &zero,
         };
         let bad_name = RecordRef::KeySet {

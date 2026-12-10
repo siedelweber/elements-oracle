@@ -1,7 +1,7 @@
 use core::cell::Cell;
 use core::ptr;
 use elements_oracle::border::FamilyVersion;
-use elements_witness_types::NativeAsset;
+use elements_witness_types::{BurnTarget, NativeAsset};
 
 use super::*;
 use crate::burn::port::{InputCredit, IssuanceCredit, OutputDebit};
@@ -89,6 +89,12 @@ type TestAdapter<const F: u8> = Adapter<F, true, true>;
 fn asset(byte: u8) -> NativeAsset {
     NativeAsset::from_bytes([byte; 32])
 }
+fn target(byte: u8) -> BurnTarget {
+    let mut bytes = [0; 32];
+    bytes[0] = byte;
+    bytes[31] = byte.wrapping_add(1);
+    BurnTarget::from_bytes(bytes)
+}
 fn mag(bytes: &'static [u8]) -> UnsignedMagnitude<'static> {
     UnsignedMagnitude::from_bytes(bytes)
 }
@@ -130,7 +136,7 @@ fn fixture<const F: u8, const P: bool, const E: bool>() -> Fixture<Adapter<F, P,
     let alternate = leak(Opaque::<F, 10>::new(12));
     let subject = leak(Opaque::<F, 11>::new(13));
     let effects = leak([BurnEffect {
-        token: asset(1),
+        target: target(1),
         amount: mag(&[3]),
         version: version(),
     }]);
@@ -170,7 +176,7 @@ fn fixture<const F: u8, const P: bool, const E: bool>() -> Fixture<Adapter<F, P,
             amount: mag(&[3]),
             role: OutputRole::Burn {
                 effect_index: 0,
-                token: asset(1),
+                target: target(1),
                 version: version(),
                 output: &*output,
                 payload: &*payload,
@@ -270,7 +276,7 @@ fn burn_row<const F: u8>(
     fixture: &Fixture<TestAdapter<F>>,
     position: u64,
     index: usize,
-    token: NativeAsset,
+    target: BurnTarget,
     amount: UnsignedMagnitude<'static>,
     version: FamilyVersion,
 ) -> OutputDebit<'static, TestAdapter<F>> {
@@ -280,7 +286,7 @@ fn burn_row<const F: u8>(
         amount,
         role: OutputRole::Burn {
             effect_index: index,
-            token,
+            target,
             version,
             output: fixture.output,
             payload: fixture.payload,
@@ -375,7 +381,7 @@ fn intake_before_port() {
     ] {
         let mut view = copy_view(f.view);
         view.effects = leak([BurnEffect {
-            token: asset(1),
+            target: target(1),
             amount: mag(&[0, 3]),
             version,
         }]);
@@ -399,7 +405,7 @@ fn intake_before_port() {
     );
     let mut view = copy_view(f.view);
     view.effects = leak([BurnEffect {
-        token: asset(1),
+        target: target(1),
         amount: mag(&[0, 0, 3]),
         version: version(),
     }]);
@@ -409,7 +415,7 @@ fn intake_before_port() {
     );
     let mut view = copy_view(f.view);
     view.effects = leak([BurnEffect {
-        token: asset(1),
+        target: target(1),
         amount: mag(&[]),
         version: version(),
     }]);
@@ -421,7 +427,7 @@ fn intake_before_port() {
         amount: mag(&[1]),
     }]);
     report.output_debits = leak([
-        burn_row(&f, 0, 0, asset(1), mag(&[0, 0]), version()),
+        burn_row(&f, 0, 0, target(1), mag(&[0, 0]), version()),
         fee_row::<1>(1, mag(&[1])),
     ]);
     assert_eq!(
@@ -457,11 +463,11 @@ fn report_consistency() {
         ComponentNeedOrRefused::Refused(ComponentRefused::InconsistentReport(ReportRole::Funding))
     );
 
-    for (token, amount, version, position, expected) in [
-        (asset(2), mag(&[3]), version(), 0, ReportRole::Effect(0)),
-        (asset(1), mag(&[4]), version(), 0, ReportRole::Effect(0)),
+    for (target, amount, version, position, expected) in [
+        (target(2), mag(&[3]), version(), 0, ReportRole::Effect(0)),
+        (target(1), mag(&[4]), version(), 0, ReportRole::Effect(0)),
         (
-            asset(1),
+            target(1),
             mag(&[3]),
             FamilyVersion {
                 major: 0,
@@ -471,11 +477,11 @@ fn report_consistency() {
             0,
             ReportRole::Effect(0),
         ),
-        (asset(1), mag(&[3]), version(), 1, ReportRole::Output(1)),
+        (target(1), mag(&[3]), version(), 1, ReportRole::Output(1)),
     ] {
         let mut report = copy_report(f.report);
         report.output_debits = leak([
-            burn_row(&f, position, 0, token, amount, version),
+            burn_row(&f, position, 0, target, amount, version),
             fee_row::<1>(1, mag(&[1])),
         ]);
         assert_eq!(
@@ -512,8 +518,8 @@ fn report_consistency() {
     );
     let mut report = copy_report(f.report);
     report.output_debits = leak([
-        burn_row(&f, 0, 0, asset(1), mag(&[3]), version()),
-        burn_row(&f, 2, 0, asset(1), mag(&[3]), version()),
+        burn_row(&f, 0, 0, target(1), mag(&[3]), version()),
+        burn_row(&f, 2, 0, target(1), mag(&[3]), version()),
         fee_row::<1>(1, mag(&[1])),
     ]);
     assert_eq!(
@@ -524,8 +530,8 @@ fn report_consistency() {
     );
     let mut report = copy_report(f.report);
     report.output_debits = leak([
-        burn_row(&f, 0, 0, asset(1), mag(&[3]), version()),
-        burn_row(&f, 2, 1, asset(1), mag(&[3]), version()),
+        burn_row(&f, 0, 0, target(1), mag(&[3]), version()),
+        burn_row(&f, 2, 1, target(1), mag(&[3]), version()),
         fee_row::<1>(1, mag(&[1])),
     ]);
     assert_eq!(
@@ -577,12 +583,12 @@ fn report_consistency() {
     let mut view = copy_view(f.view);
     view.effects = leak([
         BurnEffect {
-            token: asset(1),
+            target: target(1),
             amount: mag(&[3]),
             version: version(),
         },
         BurnEffect {
-            token: asset(1),
+            target: target(1),
             amount: mag(&[3]),
             version: version(),
         },
@@ -595,8 +601,8 @@ fn report_consistency() {
         amount: mag(&[7]),
     }]);
     report.output_debits = leak([
-        burn_row(&f, 0, 0, asset(1), mag(&[3]), version()),
-        burn_row(&f, 2, 1, asset(1), mag(&[3]), version()),
+        burn_row(&f, 0, 0, target(1), mag(&[3]), version()),
+        burn_row(&f, 2, 1, target(1), mag(&[3]), version()),
         fee_row::<1>(1, mag(&[1])),
     ]);
     assert_eq!(
@@ -633,7 +639,7 @@ fn exact_balance() {
         ComponentNeedOrRefused::Need(ComponentNeed::InsufficientFunds(asset(1)))
     );
     let mut report = copy_report(f.report);
-    report.output_debits = leak([burn_row(&f, 0, 0, asset(1), mag(&[3]), version())]);
+    report.output_debits = leak([burn_row(&f, 0, 0, target(1), mag(&[3]), version())]);
     assert_eq!(
         run_report(&f, report),
         ComponentNeedOrRefused::Refused(ComponentRefused::InconsistentReport(ReportRole::Balance(
@@ -656,7 +662,7 @@ fn exact_balance() {
     for fee in [mag(&[0, 0, 1]), mag(&[2])] {
         let mut report = copy_report(f.report);
         report.output_debits = leak([
-            burn_row(&f, 0, 0, asset(1), mag(&[3]), version()),
+            burn_row(&f, 0, 0, target(1), mag(&[3]), version()),
             fee_row::<1>(1, fee),
         ]);
         let outcome = run_report(&f, report);
@@ -673,7 +679,7 @@ fn exact_balance() {
     }
     let mut view = copy_view(f.view);
     view.effects = leak([BurnEffect {
-        token: asset(1),
+        target: target(1),
         amount: mag(&[1, 0, 0, 0, 0, 0, 0, 0, 0]),
         version: version(),
     }]);
@@ -694,7 +700,7 @@ fn exact_balance() {
         &f,
         0,
         0,
-        asset(1),
+        target(1),
         mag(&[1, 0, 0, 0, 0, 0, 0, 0, 0]),
         version(),
     )]);

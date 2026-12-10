@@ -2,7 +2,7 @@
 
 use core::marker::PhantomData;
 use elements_oracle::border::FamilyVersion;
-use elements_witness_types::NativeAsset;
+use elements_witness_types::{BurnTarget, NativeAsset};
 
 use super::checking::ComponentNeed;
 use super::values::{SuppliedBurnView, UnsignedMagnitude};
@@ -49,7 +49,7 @@ pub struct IssuanceCredit<'a, N: BurnNativeTypes> {
 pub enum OutputRole<'a, N: BurnNativeTypes> {
     Burn {
         effect_index: usize,
-        token: NativeAsset,
+        target: BurnTarget,
         version: FamilyVersion,
         output: &'a N::Output,
         payload: &'a N::Payload,

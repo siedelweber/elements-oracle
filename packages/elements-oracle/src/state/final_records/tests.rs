@@ -5,7 +5,7 @@ use crate::border::{
 };
 use crate::predicates::AssumedFixtureBasis;
 use crate::state::GrossMagnitude;
-use elements_witness_types::{BlockHash, NativeAsset, TransactionId};
+use elements_witness_types::{BlockHash, BurnTarget, NativeAsset, TransactionId};
 
 fn basis() -> AssumedFixtureBasis<'static> {
     AssumedFixtureBasis::assume(BlockHash::from_bytes([7; 32]), &[])
@@ -88,15 +88,15 @@ fn final_record_delta() {
     let unchanged_nine = gross(&[0, 9]);
     let reverted_nine = gross(&[0, 9]);
     let gross_row = RecordRef::Gross {
-        asset: &asset,
+        target: &BurnTarget::from_bytes(*asset.as_bytes()),
         total: &nine,
     };
     let unchanged_gross = RecordRef::Gross {
-        asset: &asset,
+        target: &BurnTarget::from_bytes(*asset.as_bytes()),
         total: &unchanged_nine,
     };
     let reverted_gross = RecordRef::Gross {
-        asset: &asset,
+        target: &BurnTarget::from_bytes(*asset.as_bytes()),
         total: &reverted_nine,
     };
     let token_row = token(&asset, [4; 32]);
@@ -237,7 +237,7 @@ fn final_record_delta() {
         FinalRecordChange {
             predecessor: PriorRecord::Missing,
             final_value: RecordRef::Gross {
-                asset: &another_asset,
+                target: &BurnTarget::from_bytes(*another_asset.as_bytes()),
                 total: &nine,
             },
         },
@@ -425,14 +425,14 @@ fn final_record_order() {
         FinalRecordChange {
             predecessor: PriorRecord::Absent,
             final_value: RecordRef::Gross {
-                asset: &second,
+                target: &BurnTarget::from_bytes(*second.as_bytes()),
                 total: &ten,
             },
         },
         FinalRecordChange {
             predecessor: PriorRecord::Absent,
             final_value: RecordRef::Gross {
-                asset: &first,
+                target: &BurnTarget::from_bytes(*first.as_bytes()),
                 total: &nine,
             },
         },
@@ -545,11 +545,11 @@ fn final_record_failure() {
     let nine = gross(&[9]);
     let zero = gross(&[0]);
     let row = RecordRef::Gross {
-        asset: &asset,
+        target: &BurnTarget::from_bytes(*asset.as_bytes()),
         total: &nine,
     };
     let other_row = RecordRef::Gross {
-        asset: &other,
+        target: &BurnTarget::from_bytes(*other.as_bytes()),
         total: &nine,
     };
     let change = FinalRecordChange {
@@ -587,7 +587,7 @@ fn final_record_failure() {
         FinalRecordChange {
             predecessor: PriorRecord::Absent,
             final_value: RecordRef::Gross {
-                asset: &other,
+                target: &BurnTarget::from_bytes(*other.as_bytes()),
                 total: &zero,
             },
         },
@@ -606,7 +606,7 @@ fn final_record_failure() {
         FinalRecordChange {
             predecessor: PriorRecord::Absent,
             final_value: RecordRef::Gross {
-                asset: &asset,
+                target: &BurnTarget::from_bytes(*asset.as_bytes()),
                 total: &zero,
             },
         },
@@ -763,7 +763,7 @@ fn final_record_failure() {
     );
 
     let zero_row = RecordRef::Gross {
-        asset: &asset,
+        target: &BurnTarget::from_bytes(*asset.as_bytes()),
         total: &zero,
     };
     let malformed_last = [
