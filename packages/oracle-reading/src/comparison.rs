@@ -579,6 +579,42 @@ mod tests {
             Verdict::Holds
         );
         assert!(matches!(fold.row(a), FoldView::Present(_)));
+        drop(coordinates);
+        drop(folded_totals);
+        // (´verif:rcompare:predicates´) Frame reads cumulative nine, not the current included zero.
+        fold.apply_entry(&EntryValues {
+            word: CommitmentWord::from_bytes(bytes(2)),
+            new_tokens: &[],
+            contributions: &[TargetContribution {
+                target: t2,
+                amount: GrossAmount::from_magnitude(&[0]),
+            }],
+            replacements: &[],
+        })
+        .unwrap();
+        assert!(
+            matches!(fold.included_total(t2), crate::fold::TotalView::Present(value) if amount::is_zero(value.amount()))
+        );
+        let latest_totals: Vec<_> = fold
+            .totals()
+            .map(|(target, amount)| TargetCoordinate::Present(TargetTotal { target, amount }))
+            .collect();
+        let latest_coordinates: Vec<_> = fold
+            .rows()
+            .map(|(asset, row)| {
+                Coordinate::Present(TokenRow {
+                    asset,
+                    sets: row.sets(),
+                })
+            })
+            .collect();
+        let latest_position = PositionInput::Proposed {
+            totals: &latest_totals,
+            rows: &latest_coordinates,
+            sets: &sets,
+            proposed_word: CommitmentWord::from_bytes(bytes(2)),
+        };
+        assert!(compared(&fold_operands, &latest_position).frame());
     }
 
     /// ´test:unit:reading-reservation-panic-returns-no-answer´

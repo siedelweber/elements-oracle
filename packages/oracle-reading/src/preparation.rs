@@ -54,7 +54,6 @@ pub enum RefusedOperand {
     ConflictingWords(ActId),
     ConflictingCoordinate(TokenAsset),
     ConflictingTarget(OpaqueTarget),
-    NonpositiveTarget(OpaqueTarget),
     ConflictingSet(KeySetName),
     InvalidSetOrder(KeySetName),
 }
@@ -258,18 +257,11 @@ fn target_index<'a>(
     // (´alg:rvalues:prepare´) Keep target coverage independent of token coordinates.
     let mut pairs = Vec::new();
     reserve_exact(&mut pairs, coordinates.len());
-    let mut invalid = None;
     for (position, coordinate) in coordinates.iter().enumerate() {
         let target = coordinate.target();
         let value = match coordinate {
             TargetCoordinate::Absent(_) => None,
-            TargetCoordinate::Present(row) => {
-                if amount::is_zero(row.amount.amount()) {
-                    invalid = Some((position, target));
-                    break;
-                }
-                Some(row)
-            }
+            TargetCoordinate::Present(row) => Some(row),
         };
         pairs.push((target, position, value));
     }
@@ -278,13 +270,8 @@ fn target_index<'a>(
         (Some(a), Some(b)) => amount::compare(a.amount.amount(), b.amount.amount()).is_eq(),
         _ => false,
     });
-    if let Some((position, target)) = conflict
-        && invalid.is_none_or(|(later, _)| position < later)
-    {
+    if let Some((_, target)) = conflict {
         return Err(failed(RefusedOperand::ConflictingTarget(target)));
-    }
-    if let Some((_, target)) = invalid {
-        return Err(failed(RefusedOperand::NonpositiveTarget(target)));
     }
     Ok(index)
 }
@@ -803,8 +790,18 @@ mod tests {
             sets: &named,
             proposed_word: CommitmentWord::from_bytes(bytes(1)),
         };
+        // (´verif:rvalues:preparation´) Present zero is valid and differs from Absent.
         assert!(matches!(read(&frame_only, &zero_position, &()).outcome,
-            Outcome::Refused(RefusedOperand::NonpositiveTarget(key)) if key == target));
+            Outcome::Compared(checks) if checks.frame()));
+        let conflicted = [zero[0], TargetCoordinate::Absent(target)];
+        let conflict_position = PositionInput::Proposed {
+            totals: &conflicted,
+            rows: &rows,
+            sets: &named,
+            proposed_word: CommitmentWord::from_bytes(bytes(1)),
+        };
+        assert!(matches!(read(&frame_only, &conflict_position, &()).outcome,
+            Outcome::Refused(RefusedOperand::ConflictingTarget(key)) if key == target));
         let positive = TargetCoordinate::Present(TargetTotal {
             target,
             amount: GrossAmount::from_magnitude(&[0, 2]),

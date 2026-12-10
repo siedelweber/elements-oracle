@@ -31,6 +31,7 @@ impl FoldRow {
 #[derive(Debug)]
 pub struct FoldState {
     totals: Vec<(OpaqueTarget, AmountOwned)>,
+    included_totals: Vec<(OpaqueTarget, AmountOwned)>,
     rows: Vec<(TokenAsset, FoldRow)>,
     word: CommitmentWord,
 }
@@ -45,8 +46,6 @@ pub enum RefusedChange {
     NewAlreadyPresent,
     NewOverlapsOldChange,
     MissingOldAsset,
-    ZeroTotal,
-    ZeroIncrement,
     UnchangedReplacement,
 }
 
@@ -138,18 +137,13 @@ fn first_repeat(positions: &mut [(TokenAsset, usize)]) -> Option<usize> {
 
 fn scan_targets<'a>(
     rows: impl ExactSizeIterator<Item = (OpaqueTarget, GrossAmount<'a>)>,
-    zero_reason: RefusedChange,
 ) -> Result<(), FoldFault> {
     let mut positions = Vec::new();
     reserve_exact(&mut positions, rows.len());
     let mut invalid = None;
     let mut previous = None;
-    for (index, (target, value)) in rows.enumerate() {
+    for (index, (target, _value)) in rows.enumerate() {
         positions.push((target, index));
-        if amount::is_zero(value.amount()) {
-            invalid = Some((index, zero_reason));
-            break;
-        }
         if previous.is_some_and(|old| old >= target) {
             invalid = Some((index, RefusedChange::Order));
             break;
@@ -210,15 +204,17 @@ impl FoldState {
         if origin.tokens.is_empty() {
             return Err(refused(RefusedChange::EmptyOrigin));
         }
-        scan_targets(
-            origin.totals.iter().map(|row| (row.target, row.amount)),
-            RefusedChange::ZeroTotal,
-        )?;
+        scan_targets(origin.totals.iter().map(|row| (row.target, row.amount)))?;
         scan_rows(origin.tokens)?;
         let mut totals = Vec::new();
         reserve_exact(&mut totals, origin.totals.len());
         for row in origin.totals {
             totals.push((row.target, AmountOwned::from_ref(row.amount.amount())));
+        }
+        let mut included_totals = Vec::new();
+        reserve_exact(&mut included_totals, origin.totals.len());
+        for row in origin.totals {
+            included_totals.push((row.target, AmountOwned::from_ref(row.amount.amount())));
         }
         let mut rows = Vec::new();
         reserve_exact(&mut rows, origin.tokens.len());
@@ -234,6 +230,7 @@ impl FoldState {
         rows.sort_unstable_by_key(|row| row.0);
         Ok(Self {
             totals,
+            included_totals,
             rows,
             word: origin.word,
         })
@@ -273,6 +270,26 @@ impl FoldState {
         })
     }
 
+    pub fn included_total(&self, target: OpaqueTarget) -> TotalView<'_> {
+        self.included_totals
+            .binary_search_by_key(&target, |(key, _)| *key)
+            .map(|index| {
+                TotalView::Present(GrossAmount::from_magnitude(
+                    self.included_totals[index].1.as_ref().magnitude(),
+                ))
+            })
+            .unwrap_or(TotalView::Absent(target))
+    }
+
+    pub fn included_totals(&self) -> impl Iterator<Item = (OpaqueTarget, GrossAmount<'_>)> {
+        self.included_totals.iter().map(|(target, amount)| {
+            (
+                *target,
+                GrossAmount::from_magnitude(amount.as_ref().magnitude()),
+            )
+        })
+    }
+
     fn row_index(&self, asset: TokenAsset) -> Option<usize> {
         self.rows.binary_search_by(|(key, _)| key.cmp(&asset)).ok()
     }
@@ -287,7 +304,6 @@ impl FoldState {
                 .contributions
                 .iter()
                 .map(|row| (row.target, row.amount)),
-            RefusedChange::ZeroIncrement,
         )?;
         scan_rows(entry.new_tokens)?;
         scan_replacements(entry.replacements)?;
@@ -329,7 +345,10 @@ impl FoldState {
         new_rows.sort_unstable_by_key(|row| row.asset);
         let mut contributions = Vec::new();
         reserve_exact(&mut contributions, entry.contributions.len());
+        let mut included_totals = Vec::new();
+        reserve_exact(&mut included_totals, entry.contributions.len());
         for row in entry.contributions {
+            included_totals.push((row.target, AmountOwned::from_ref(row.amount.amount())));
             let old = match self.total(row.target) {
                 TotalView::Present(value) => value.amount(),
                 TotalView::Absent(_) => GrossAmount::from_magnitude(&[]).amount(),
@@ -403,8 +422,9 @@ impl FoldState {
         for patch in new_rows {
             merged.push((patch.asset, patch.row));
         }
-        // (´req:oracleanswers:atomic-fold´) Installing both domains and word allocates nothing.
+        // (´req:oracleanswers:atomic-fold´) Installing the cumulative, included and token domains with the word allocates nothing.
         self.totals = merged_totals;
+        self.included_totals = included_totals;
         self.rows = merged;
         self.word = entry.word;
         Ok(Applied)
@@ -596,6 +616,7 @@ mod tests {
             })
             .unwrap();
         assert_eq!(ordered_fold.word(), word(2));
+        assert_eq!(ordered_fold.included_totals().count(), 0);
         assert!(
             matches!(ordered_fold.total(target_low), TotalView::Present(value) if value.amount().magnitude() == [3])
         );
@@ -672,6 +693,12 @@ mod tests {
             panic!("new total");
         };
         assert_eq!(total.amount().magnitude(), &[9]);
+        assert!(
+            matches!(fold.included_total(x), TotalView::Present(value) if value.amount().magnitude() == [1])
+        );
+        assert!(
+            matches!(fold.included_total(y), TotalView::Present(value) if value.amount().magnitude() == [9])
+        );
         let FoldView::Present(row) = fold.row(a) else {
             panic!("old token");
         };
@@ -686,23 +713,27 @@ mod tests {
         })
         .unwrap();
         assert_eq!(fold.word(), word(2));
+        assert!(matches!(fold.included_total(x), TotalView::Absent(_)));
+        // (´verif:rvalues:fold´) Zero inclusion is present without changing cumulative x.
+        fold.apply_entry(&EntryValues {
+            word: word(3),
+            contributions: &[TargetContribution {
+                target: x,
+                amount: GrossAmount::from_magnitude(&[0]),
+            }],
+            new_tokens: &[],
+            replacements: &[],
+        })
+        .unwrap();
+        assert!(
+            matches!(fold.included_total(x), TotalView::Present(value) if amount::is_zero(value.amount()))
+        );
+        assert!(
+            matches!(fold.total(x), TotalView::Present(value) if value.amount().magnitude() == [1, 0, 0, 0, 0, 0, 0, 0, 0])
+        );
         assert!(matches!(
             fold.apply_entry(&EntryValues {
-                word: word(3),
-                contributions: &[TargetContribution {
-                    target: x,
-                    amount: GrossAmount::from_magnitude(&[0])
-                }],
-                new_tokens: &[],
-                replacements: &[],
-            }),
-            Err(FoldFault {
-                kind: FoldFaultKind::Refused(RefusedChange::ZeroIncrement)
-            })
-        ));
-        assert!(matches!(
-            fold.apply_entry(&EntryValues {
-                word: word(3),
+                word: word(4),
                 contributions: &[
                     TargetContribution {
                         target: x,
@@ -720,20 +751,52 @@ mod tests {
                 kind: FoldFaultKind::Refused(RefusedChange::DuplicateChange)
             })
         ));
-        assert_eq!(fold.word(), word(2));
-        assert!(matches!(
-            FoldState::from_origin(&OriginValues {
-                word: word(0),
-                totals: &[TargetTotal {
-                    target: x,
-                    amount: GrossAmount::from_magnitude(&[])
+        assert_eq!(fold.word(), word(3));
+        let mut zero_origin = FoldState::from_origin(&OriginValues {
+            word: word(0),
+            totals: &[TargetTotal {
+                target: x,
+                amount: GrossAmount::from_magnitude(&[]),
+            }],
+            tokens: &tokens,
+        })
+        .unwrap();
+        assert!(
+            matches!(zero_origin.total(x), TotalView::Present(value) if value.amount().magnitude().is_empty())
+        );
+        assert!(
+            matches!(zero_origin.included_total(x), TotalView::Present(value) if value.amount().magnitude().is_empty())
+        );
+        // (´verif:rvalues:fold´) Absent-to-present zero and no inclusion have different views.
+        zero_origin
+            .apply_entry(&EntryValues {
+                word: word(1),
+                contributions: &[TargetContribution {
+                    target: y,
+                    amount: GrossAmount::from_magnitude(&[0, 0]),
                 }],
-                tokens: &tokens,
-            }),
-            Err(FoldFault {
-                kind: FoldFaultKind::Refused(RefusedChange::ZeroTotal)
+                new_tokens: &[],
+                replacements: &[],
             })
-        ));
+            .unwrap();
+        assert!(
+            matches!(zero_origin.total(y), TotalView::Present(value) if amount::is_zero(value.amount()))
+        );
+        assert!(
+            matches!(zero_origin.included_total(y), TotalView::Present(value) if amount::is_zero(value.amount()))
+        );
+        zero_origin
+            .apply_entry(&EntryValues {
+                word: word(2),
+                contributions: &[],
+                new_tokens: &[],
+                replacements: &[],
+            })
+            .unwrap();
+        assert!(
+            matches!(zero_origin.total(y), TotalView::Present(value) if amount::is_zero(value.amount()))
+        );
+        assert!(matches!(zero_origin.included_total(y), TotalView::Absent(key) if key == y));
         let marker = FoldState::from_origin(&OriginValues {
             word: word(0),
             totals: &[],
@@ -876,7 +939,7 @@ mod tests {
                 kind: FoldFaultKind::Refused(RefusedChange::DuplicateChange)
             })
         ));
-        assert_eq!(fold.word(), word(2));
+        assert_eq!(fold.word(), word(3));
     }
 
     /// ´test:unit:fold-reservation-panic-keeps-state´
@@ -899,6 +962,20 @@ mod tests {
             tokens: &tokens,
         })
         .unwrap();
+        // (´verif:rvalues:resources´) The included destination follows prior private copies.
+        crate::storage::fail_after(Some(3));
+        let failed = std::panic::catch_unwind(|| {
+            FoldState::from_origin(&OriginValues {
+                word: word(0),
+                totals: &totals,
+                tokens: &tokens,
+            })
+        });
+        crate::storage::fail_after(None);
+        assert_eq!(
+            failed.err().unwrap().downcast_ref::<&str>(),
+            Some(&"unable to allocate more memory")
+        );
         let entry = EntryValues {
             word: word(1),
             contributions: &[TargetContribution {
@@ -911,7 +988,7 @@ mod tests {
                 sets: &[set(2)],
             }],
         };
-        crate::storage::fail_after(Some(9));
+        crate::storage::fail_after(Some(11));
         let failed =
             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| fold.apply_entry(&entry)));
         crate::storage::fail_after(None);
@@ -922,6 +999,9 @@ mod tests {
         assert_eq!(fold.word(), word(0));
         assert!(
             matches!(fold.total(x), TotalView::Present(total) if total.amount().magnitude() == [1])
+        );
+        assert!(
+            matches!(fold.included_total(x), TotalView::Present(total) if total.amount().magnitude() == [1])
         );
         assert!(matches!(fold.row(a), FoldView::Present(row) if row.sets() == [set(1)]));
     }
