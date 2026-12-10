@@ -95,8 +95,8 @@ mod tests {
     use super::*;
     use crate::preparation::prepare;
     use oracle_reading_types::{
-        Act, ActId, ActorName, CommitmentWord, Coordinate, GrossAmount, KeySetName, NamedWords,
-        NewRow, Opening, Operands, PositionInput, RootName,
+        Act, ActId, ActorName, CommitmentWord, Coordinate, KeySetName, NamedWords, Opening,
+        Operands, PositionInput, RootName, TokenRow,
     };
 
     fn role(last: u8) -> [u8; 32] {
@@ -135,14 +135,12 @@ mod tests {
             }],
         };
         let rows = [
-            Coordinate::Present(NewRow {
+            Coordinate::Present(TokenRow {
                 asset: a,
-                gross: GrossAmount::from_magnitude(&[1]),
                 sets: &[s1],
             }),
-            Coordinate::Present(NewRow {
+            Coordinate::Present(TokenRow {
                 asset: b,
-                gross: GrossAmount::from_magnitude(&[1]),
                 sets: &[s2],
             }),
         ];
@@ -157,6 +155,7 @@ mod tests {
             },
         ];
         let position = PositionInput::Proposed {
+            totals: &[],
             rows: &rows,
             sets: &sets,
             proposed_word: CommitmentWord::from_bytes(role(1)),

@@ -480,18 +480,125 @@ pub(crate) fn write(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::predicates::AssumedFixtureBasis;
+    use crate::state::final_records::{
+        FinalPublication, FinalRecordChange, FinalRecordsOutcome, FinalRecordsRequest, PriorRecord,
+        write_final_records,
+    };
+    use elements_witness_types::BlockHash;
 
     fn bytes(records: &[RecordRef<'_>]) -> Vec<u8> {
-        let size = measure(records).unwrap();
-        let mut output = vec![0; size.bytes];
-        let result = write(records, &mut output).unwrap();
-        assert_eq!(
-            result,
-            FrameResult {
-                count: records.len() as u64,
-                written: size.bytes
+        // (´verif:fframe:bytes´) Supply association rows to the public normalizer.
+        let mut changes = Vec::new();
+        let mut catalogue = Vec::new();
+        let mut publications = Vec::new();
+        let mut window_ids = Vec::new();
+        let mut explicit_window_ids = Vec::new();
+        let mut key_names = Vec::new();
+        let mut explicit_key_names = Vec::new();
+        for record in records {
+            match *record {
+                RecordRef::Gross { .. } | RecordRef::Token { .. } | RecordRef::Gap { .. } => {
+                    let predecessor = if let RecordRef::Gap {
+                        asset,
+                        handle,
+                        value: None,
+                    } = *record
+                    {
+                        PriorRecord::Present(RecordRef::Gap {
+                            asset,
+                            handle,
+                            value: Some(GapValue {
+                                preceding: None,
+                                following: None,
+                                attached: Coordinate {
+                                    endpoint: None,
+                                    window: [0; 32],
+                                },
+                            }),
+                        })
+                    } else {
+                        PriorRecord::Absent
+                    };
+                    changes.push(FinalRecordChange {
+                        predecessor,
+                        final_value: *record,
+                    });
+                    match *record {
+                        RecordRef::Token { value, .. } => window_ids.push(value.current.window),
+                        RecordRef::Gap {
+                            value: Some(value), ..
+                        } => {
+                            window_ids.push(value.attached.window);
+                        }
+                        _ => {}
+                    }
+                }
+                RecordRef::Window { identity, names } => {
+                    catalogue.push(*record);
+                    explicit_window_ids.push(*identity);
+                    for name in names {
+                        key_names.push(name);
+                    }
+                }
+                RecordRef::KeySet { name, .. } => {
+                    catalogue.push(*record);
+                    explicit_key_names.push(name.try_into().expect("fixed name"));
+                }
+                RecordRef::Publication { .. } => publications.push(FinalPublication {
+                    record: *record,
+                    required_windows: &[],
+                    required_key_sets: &[],
+                }),
             }
-        );
+        }
+        for identity in &window_ids {
+            if !explicit_window_ids.contains(identity) {
+                catalogue.push(RecordRef::Window {
+                    identity,
+                    names: &[],
+                });
+            }
+        }
+        for name in &key_names {
+            if !explicit_key_names.contains(*name) {
+                catalogue.push(RecordRef::KeySet {
+                    name: *name,
+                    established_length: 0,
+                });
+            }
+        }
+        let dummy_name = [9; 32];
+        if !explicit_window_ids.is_empty() || !explicit_key_names.is_empty() {
+            publications.push(FinalPublication {
+                record: RecordRef::Publication {
+                    position: u64::MAX,
+                    value: PublicationValue {
+                        family: PublicationFamily::Origin,
+                        predecessor: None,
+                        name: &dummy_name,
+                        established_length: 0,
+                    },
+                },
+                required_windows: &explicit_window_ids,
+                required_key_sets: &explicit_key_names,
+            });
+        }
+        let claims = ["supplied record fixture"];
+        let basis = AssumedFixtureBasis::assume(BlockHash::from_bytes([7; 32]), &claims);
+        let request = FinalRecordsRequest {
+            basis: &basis,
+            changes: &changes,
+            catalogue: &catalogue,
+            publications: &publications,
+        };
+        let mut output = Vec::new();
+        assert!(matches!(
+            write_final_records(&request, &mut output).outcome(),
+            FinalRecordsOutcome::Framed { .. }
+        ));
+        let expected_prefix = measure(records).unwrap().bytes;
+        output.truncate(expected_prefix);
         output
     }
 
@@ -690,7 +797,7 @@ mod tests {
         );
         assert_eq!(&keyset_bytes[58..66], &257u64.to_be_bytes());
         let publication = RecordRef::Publication {
-            position: 9,
+            position: u64::MAX,
             value: PublicationValue {
                 family: PublicationFamily::Entry,
                 predecessor: Some(&name),
@@ -701,7 +808,7 @@ mod tests {
         let publication_bytes = bytes(&[publication]);
         assert_eq!(publication_bytes.len(), 156);
         assert_eq!(publication_bytes[0], 5);
-        assert_eq!(&publication_bytes[9..17], &9u64.to_be_bytes());
+        assert_eq!(&publication_bytes[9..17], &u64::MAX.to_be_bytes());
         assert_eq!(
             &publication_bytes[17..34],
             &[0, 0, 0, 0, 0, 0, 0, 131, 1, 0, 0, 0, 0, 0, 0, 0, 122]
@@ -718,7 +825,7 @@ mod tests {
         assert_eq!(&publication_bytes[140..148], &8u64.to_be_bytes());
         assert_eq!(&publication_bytes[148..156], &257u64.to_be_bytes());
         let origin_publication = RecordRef::Publication {
-            position: 10,
+            position: 0,
             value: PublicationValue {
                 family: PublicationFamily::Origin,
                 predecessor: None,
@@ -728,6 +835,7 @@ mod tests {
         };
         let origin_bytes = bytes(&[origin_publication]);
         assert_eq!(origin_bytes.len(), 116);
+        assert_eq!(&origin_bytes[9..17], &0u64.to_be_bytes());
         assert_eq!(
             &origin_bytes[34..60],
             &[

@@ -98,11 +98,11 @@ fn order(word: CommitmentWord, root: RootName) -> bool {
 fn frame<B>(prepared: &Prepared<'_, '_, B>) -> bool {
     let mut holds = true;
     for row in prepared.operands.frame {
-        let asset = prepared.openings[&row.author];
-        match prepared.rows.get(&asset).copied().flatten() {
+        match prepared.totals.get(&row.target).copied().flatten() {
             Some(selected)
-                if amount::compare(row.amount.amount(), selected.gross.amount())
+                if amount::compare(row.amount.amount(), selected.amount.amount())
                     == Ordering::Equal => {}
+            None if amount::is_zero(row.amount.amount()) => {}
             _ => holds = false,
         }
     }
@@ -187,8 +187,8 @@ mod tests {
     use crate::{FoldState, FoldView};
     use oracle_reading_types::{
         Act, ActId, ActWords, ActorName, Coordinate, DeclaredWord, EntryValues, FrameAmount,
-        FrameRow, GrossAmount, Increment, KeySetName, NamedWords, NewRow, Opening, OriginValues,
-        TokenAsset,
+        FrameRow, GrossAmount, KeySetName, NamedWords, OpaqueTarget, Opening, OriginValues,
+        TargetContribution, TargetCoordinate, TargetTotal, TokenAsset, TokenRow,
     };
 
     fn compared(operands: &Operands<'_>, position: &PositionInput<'_>) -> FourChecks {
@@ -210,6 +210,8 @@ mod tests {
         // (´verif:rcompare:predicates´)
         let a = TokenAsset::from_bytes(bytes(1));
         let b = TokenAsset::from_bytes(bytes(2));
+        let t1 = OpaqueTarget::from_bytes(core::array::from_fn(|i| i as u8));
+        let t2 = OpaqueTarget::from_bytes(core::array::from_fn(|i| 255 - i as u8));
         let x = ActorName::from_bytes(bytes(1));
         let y = ActorName::from_bytes(bytes(2));
         let old = Act {
@@ -225,11 +227,11 @@ mod tests {
         let s = KeySetName::from_bytes(bytes(1));
         let frame = [
             FrameRow {
-                author: x,
+                target: t1,
                 amount: FrameAmount::from_magnitude(&[7]),
             },
             FrameRow {
-                author: y,
+                target: t2,
                 amount: FrameAmount::from_magnitude(&[9]),
             },
         ];
@@ -258,14 +260,12 @@ mod tests {
             words: &words,
         };
         let rows = [
-            Coordinate::Present(NewRow {
+            Coordinate::Present(TokenRow {
                 asset: a,
-                gross: GrossAmount::from_magnitude(&[7]),
                 sets: &[],
             }),
-            Coordinate::Present(NewRow {
+            Coordinate::Present(TokenRow {
                 asset: b,
-                gross: GrossAmount::from_magnitude(&[9]),
                 sets: &[s],
             }),
         ];
@@ -273,7 +273,18 @@ mod tests {
             name: s,
             words: &[e],
         }];
+        let totals = [
+            TargetCoordinate::Present(TargetTotal {
+                target: t1,
+                amount: GrossAmount::from_magnitude(&[7]),
+            }),
+            TargetCoordinate::Present(TargetTotal {
+                target: t2,
+                amount: GrossAmount::from_magnitude(&[9]),
+            }),
+        ];
         let position = PositionInput::Proposed {
+            totals: &totals,
             rows: &rows,
             sets: &sets,
             proposed_word: CommitmentWord::from_bytes(bytes(1)),
@@ -315,7 +326,7 @@ mod tests {
         let wrong_frame = [
             frame[0],
             FrameRow {
-                author: y,
+                target: t2,
                 amount: FrameAmount::from_magnitude(&[8]),
             },
         ];
@@ -460,6 +471,7 @@ mod tests {
             words: &[last_word],
         }];
         let many_position = PositionInput::Proposed {
+            totals: &totals,
             rows: &rows,
             sets: &many_sets,
             proposed_word: CommitmentWord::from_bytes(bytes(1)),
@@ -473,18 +485,17 @@ mod tests {
         };
         assert!(compared(&no_new, &position).authority());
         let substituted_rows = [
-            Coordinate::Present(NewRow {
+            Coordinate::Present(TokenRow {
                 asset: a,
-                gross: GrossAmount::from_magnitude(&[7]),
                 sets: &[s],
             }),
-            Coordinate::Present(NewRow {
+            Coordinate::Present(TokenRow {
                 asset: b,
-                gross: GrossAmount::from_magnitude(&[9]),
                 sets: &[],
             }),
         ];
         let substituted_position = PositionInput::Proposed {
+            totals: &totals,
             rows: &substituted_rows,
             sets: &sets,
             proposed_word: CommitmentWord::from_bytes(bytes(1)),
@@ -492,44 +503,55 @@ mod tests {
         assert!(!compared(&operands, &substituted_position).authority());
 
         // (´verif:rvalues:fold´) The value fold feeds the same comparison boundary.
-        let origin_rows = [NewRow {
+        let origin_rows = [TokenRow {
             asset: a,
-            gross: GrossAmount::from_magnitude(&[255; 8]),
             sets: &[s],
         }];
         let mut fold = FoldState::from_origin(&OriginValues {
             word: CommitmentWord::from_bytes([0; 32]),
-            new_rows: &origin_rows,
+            totals: &[TargetTotal {
+                target: t1,
+                amount: GrossAmount::from_magnitude(&[255; 8]),
+            }],
+            tokens: &origin_rows,
         })
         .unwrap();
-        let entry_rows = [NewRow {
+        let entry_rows = [TokenRow {
             asset: b,
-            gross: GrossAmount::from_magnitude(&[9]),
             sets: &[],
         }];
         fold.apply_entry(&EntryValues {
             word: CommitmentWord::from_bytes(bytes(1)),
-            new_rows: &entry_rows,
-            increments: &[Increment {
-                asset: a,
-                amount: GrossAmount::from_magnitude(&[1]),
-            }],
+            new_tokens: &entry_rows,
+            contributions: &[
+                TargetContribution {
+                    target: t1,
+                    amount: GrossAmount::from_magnitude(&[1]),
+                },
+                TargetContribution {
+                    target: t2,
+                    amount: GrossAmount::from_magnitude(&[9]),
+                },
+            ],
             replacements: &[],
         })
         .unwrap();
         let coordinates: Vec<_> = fold
             .rows()
             .map(|(asset, row)| {
-                Coordinate::Present(NewRow {
+                Coordinate::Present(TokenRow {
                     asset,
-                    gross: row.gross(),
                     sets: row.sets(),
                 })
             })
             .collect();
+        let folded_totals: Vec<_> = fold
+            .totals()
+            .map(|(target, amount)| TargetCoordinate::Present(TargetTotal { target, amount }))
+            .collect();
         let exact_frame = [
             FrameRow {
-                author: x,
+                target: t1,
                 amount: FrameAmount::from_magnitude(&[1, 0, 0, 0, 0, 0, 0, 0, 0]),
             },
             frame[1],
@@ -547,6 +569,7 @@ mod tests {
             ..operands
         };
         let fold_position = PositionInput::Proposed {
+            totals: &folded_totals,
             rows: &coordinates,
             sets: &sets,
             proposed_word: CommitmentWord::from_bytes(bytes(1)),
@@ -581,12 +604,10 @@ mod tests {
             openings: &openings,
             words: &words,
         };
-        let rows = [Coordinate::Present(NewRow {
-            asset,
-            gross: GrossAmount::from_magnitude(&[1]),
-            sets: &[],
-        })];
+        let rows = [Coordinate::Present(TokenRow { asset, sets: &[] })];
+        let totals = [];
         let position = PositionInput::Proposed {
+            totals: &totals,
             rows: &rows,
             sets: &[],
             proposed_word: CommitmentWord::from_bytes(bytes(1)),
@@ -618,6 +639,7 @@ mod tests {
             words: &[many_words[8]],
         }];
         let many_position = PositionInput::Proposed {
+            totals: &totals,
             rows: &rows,
             sets: &named,
             proposed_word: CommitmentWord::from_bytes(bytes(1)),

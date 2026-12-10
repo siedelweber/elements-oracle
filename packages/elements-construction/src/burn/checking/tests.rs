@@ -465,6 +465,17 @@ fn report_consistency() {
 
     for (target, amount, version, position, expected) in [
         (target(2), mag(&[3]), version(), 0, ReportRole::Effect(0)),
+        (
+            BurnTarget::from_bytes({
+                let mut bytes = *target(1).as_bytes();
+                bytes.reverse();
+                bytes
+            }),
+            mag(&[3]),
+            version(),
+            0,
+            ReportRole::Effect(0),
+        ),
         (target(1), mag(&[4]), version(), 0, ReportRole::Effect(0)),
         (
             target(1),

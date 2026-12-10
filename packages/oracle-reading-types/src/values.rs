@@ -1,6 +1,8 @@
 //! Borrowed amount and change-value roles (´def:rvalues:amount´) (´def:rvalues:changes´).
 
-use crate::{ActId, ActorName, CommitmentWord, DeclaredWord, KeySetName, RootName, TokenAsset};
+use crate::{
+    ActId, ActorName, CommitmentWord, DeclaredWord, KeySetName, OpaqueTarget, RootName, TokenAsset,
+};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct AmountRef<'a> {
@@ -44,15 +46,20 @@ impl<'a> GrossAmount<'a> {
 }
 
 #[derive(Clone, Copy, Debug)]
-pub struct NewRow<'a> {
+pub struct TargetTotal<'a> {
+    pub target: OpaqueTarget,
+    pub amount: GrossAmount<'a>,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct TokenRow<'a> {
     pub asset: TokenAsset,
-    pub gross: GrossAmount<'a>,
     pub sets: &'a [KeySetName],
 }
 
 #[derive(Clone, Copy, Debug)]
-pub struct Increment<'a> {
-    pub asset: TokenAsset,
+pub struct TargetContribution<'a> {
+    pub target: OpaqueTarget,
     pub amount: GrossAmount<'a>,
 }
 
@@ -65,20 +72,21 @@ pub struct Replacement<'a> {
 #[derive(Clone, Copy, Debug)]
 pub struct OriginValues<'a> {
     pub word: CommitmentWord,
-    pub new_rows: &'a [NewRow<'a>],
+    pub totals: &'a [TargetTotal<'a>],
+    pub tokens: &'a [TokenRow<'a>],
 }
 
 #[derive(Clone, Copy, Debug)]
 pub struct EntryValues<'a> {
     pub word: CommitmentWord,
-    pub new_rows: &'a [NewRow<'a>],
-    pub increments: &'a [Increment<'a>],
+    pub contributions: &'a [TargetContribution<'a>],
+    pub new_tokens: &'a [TokenRow<'a>],
     pub replacements: &'a [Replacement<'a>],
 }
 
 #[derive(Clone, Copy, Debug)]
 pub struct FrameRow<'a> {
-    pub author: ActorName,
+    pub target: OpaqueTarget,
     pub amount: FrameAmount<'a>,
 }
 
@@ -112,8 +120,23 @@ pub struct Operands<'a> {
 
 #[derive(Clone, Copy, Debug)]
 pub enum Coordinate<'a> {
-    Present(NewRow<'a>),
+    Present(TokenRow<'a>),
     Absent(TokenAsset),
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum TargetCoordinate<'a> {
+    Present(TargetTotal<'a>),
+    Absent(OpaqueTarget),
+}
+
+impl TargetCoordinate<'_> {
+    pub const fn target(&self) -> OpaqueTarget {
+        match self {
+            Self::Present(row) => row.target,
+            Self::Absent(target) => *target,
+        }
+    }
 }
 
 impl Coordinate<'_> {
@@ -134,11 +157,13 @@ pub struct NamedWords<'a> {
 #[derive(Clone, Copy, Debug)]
 pub enum PositionInput<'a> {
     Carried {
+        totals: &'a [TargetCoordinate<'a>],
         rows: &'a [Coordinate<'a>],
         sets: &'a [NamedWords<'a>],
         following_word: CommitmentWord,
     },
     Proposed {
+        totals: &'a [TargetCoordinate<'a>],
         rows: &'a [Coordinate<'a>],
         sets: &'a [NamedWords<'a>],
         proposed_word: CommitmentWord,
@@ -148,20 +173,31 @@ pub enum PositionInput<'a> {
 }
 
 impl<'a> PositionInput<'a> {
+    #[expect(
+        clippy::type_complexity,
+        reason = "selected lends both coordinate domains, named sets and word together (´def:rvalues:position´)"
+    )]
     pub const fn selected(
         &self,
-    ) -> Option<(&'a [Coordinate<'a>], &'a [NamedWords<'a>], CommitmentWord)> {
+    ) -> Option<(
+        &'a [TargetCoordinate<'a>],
+        &'a [Coordinate<'a>],
+        &'a [NamedWords<'a>],
+        CommitmentWord,
+    )> {
         match self {
             Self::Carried {
+                totals,
                 rows,
                 sets,
                 following_word,
-            } => Some((rows, sets, *following_word)),
+            } => Some((totals, rows, sets, *following_word)),
             Self::Proposed {
+                totals,
                 rows,
                 sets,
                 proposed_word,
-            } => Some((rows, sets, *proposed_word)),
+            } => Some((totals, rows, sets, *proposed_word)),
             Self::Absent | Self::Unavailable => None,
         }
     }

@@ -282,7 +282,11 @@ mod tests {
     use crate::predicates::{
         AssumedFixtureBasis, BurnResult, Family, FamilyFields, FamilyObservation, burn,
     };
-    use crate::records::{RecordRef, measure, write};
+    use crate::records::RecordRef;
+    use crate::state::final_records::{
+        FinalRecordChange, FinalRecordsOutcome, FinalRecordsRequest, PriorRecord,
+        write_final_records,
+    };
     use elements_witness_types::{
         AssetField, BlockHash, BurnTarget, NativeAsset, OutputFields, Sign, TransactionId,
         ValueField,
@@ -446,6 +450,26 @@ mod tests {
         );
         assert_eq!(priors[0], (a, PriorTotal::Present(&[7])));
 
+        // (´verif:ftotals:patch´) Literal target order does not reverse payload bytes.
+        let literal = BurnTarget::from_bytes(core::array::from_fn(|i| i as u8));
+        let reversed = BurnTarget::from_bytes(core::array::from_fn(|i| 31 - i as u8));
+        let literal_prior = [(literal, PriorTotal::Absent)];
+        let literal_contribution = [contribution(first, literal, &[2])];
+        let literal_request = GrossRequest {
+            basis: &basis,
+            priors: &literal_prior,
+            contributions: &literal_contribution,
+        };
+        assert!(matches!(prepare_gross(&literal_request).outcome(),
+            GrossOutcome::Prepared(patch) if patch.entries().next().is_some_and(|(key, value)| *key == literal && value.as_bytes() == [2])));
+        let reverse_prior = [(reversed, PriorTotal::Absent)];
+        let reverse_request = GrossRequest {
+            priors: &reverse_prior,
+            ..literal_request
+        };
+        assert!(matches!(prepare_gross(&reverse_request).outcome(),
+            GrossOutcome::Unable(GrossUnable::MissingPrior(key)) if *key == literal));
+
         // (´verif:ftotals:account´) The second group's magnitude follows one private sum.
         crate::storage::fail_after(Some(7));
         let failed = std::panic::catch_unwind(|| prepare_gross(&p1));
@@ -601,10 +625,28 @@ mod tests {
                 .entries()
                 .map(|(target, total)| RecordRef::Gross { target, total })
                 .collect();
-            let size = measure(&records).unwrap();
-            assert_eq!(size.bytes, 59);
-            let mut output = vec![0; size.bytes];
-            write(&records, &mut output).unwrap();
+            let changes: Vec<_> = records
+                .iter()
+                .copied()
+                .map(|final_value| FinalRecordChange {
+                    predecessor: PriorRecord::Absent,
+                    final_value,
+                })
+                .collect();
+            let request = FinalRecordsRequest {
+                basis: &basis,
+                changes: &changes,
+                catalogue: &[],
+                publications: &[],
+            };
+            let mut output = Vec::new();
+            assert_eq!(
+                write_final_records(&request, &mut output).outcome(),
+                FinalRecordsOutcome::Framed {
+                    count: 1,
+                    written: 59
+                }
+            );
             assert_eq!(output[0], 0);
             assert_eq!(&output[9..41], asset.as_bytes());
             assert_eq!(

@@ -1,8 +1,8 @@
 //! Complete supplied-subject preparation (´sig:rvalues:prepare´) (´alg:rvalues:prepare´).
 
 use oracle_reading_types::{
-    Act, ActId, ActorName, CommitmentWord, Coordinate, DeclaredWord, KeySetName, NewRow, Operands,
-    PositionInput, TokenAsset,
+    Act, ActId, ActorName, CommitmentWord, Coordinate, DeclaredWord, KeySetName, OpaqueTarget,
+    Operands, PositionInput, TargetCoordinate, TargetTotal, TokenAsset, TokenRow,
 };
 
 use crate::amount;
@@ -53,6 +53,8 @@ pub enum RefusedOperand {
     MissingWords(ActId),
     ConflictingWords(ActId),
     ConflictingCoordinate(TokenAsset),
+    ConflictingTarget(OpaqueTarget),
+    NonpositiveTarget(OpaqueTarget),
     ConflictingSet(KeySetName),
     InvalidSetOrder(KeySetName),
 }
@@ -61,6 +63,7 @@ pub enum RefusedOperand {
 pub enum UnableNeed {
     Position,
     Coordinate(TokenAsset),
+    TargetCoordinate(OpaqueTarget),
     NamedSet(KeySetName),
 }
 
@@ -79,7 +82,8 @@ pub(crate) struct Prepared<'a, 'b, B> {
     pub(crate) openings: SortedIndex<ActorName, TokenAsset>,
     pub(crate) acts: SortedIndex<ActId, ActorName>,
     pub(crate) new_acts: Vec<Act>,
-    pub(crate) rows: SortedIndex<TokenAsset, Option<&'a NewRow<'a>>>,
+    pub(crate) totals: SortedIndex<OpaqueTarget, Option<&'a TargetTotal<'a>>>,
+    pub(crate) rows: SortedIndex<TokenAsset, Option<&'a TokenRow<'a>>>,
     pub(crate) _sets: SortedIndex<KeySetName, &'a [DeclaredWord]>,
     pub(crate) incidence: SortedIndex<DeclaredWord, Vec<KeySetName>>,
     pub(crate) words: SortedIndex<ActId, Vec<DeclaredWord>>,
@@ -214,7 +218,7 @@ fn word_index(
 
 fn row_index<'a>(
     coordinates: &'a [Coordinate<'a>],
-) -> Result<SortedIndex<TokenAsset, Option<&'a NewRow<'a>>>, PreparationFault> {
+) -> Result<SortedIndex<TokenAsset, Option<&'a TokenRow<'a>>>, PreparationFault> {
     let mut pairs = Vec::new();
     reserve_exact(&mut pairs, coordinates.len());
     let mut invalid = None;
@@ -232,11 +236,9 @@ fn row_index<'a>(
         };
         pairs.push((asset, position, value));
     }
-    let (index, conflict) = normalize(pairs, |a: Option<&NewRow<'_>>, b| match (a, b) {
+    let (index, conflict) = normalize(pairs, |a: Option<&TokenRow<'_>>, b| match (a, b) {
         (None, None) => true,
-        (Some(a), Some(b)) => {
-            a.sets == b.sets && amount::compare(a.gross.amount(), b.gross.amount()).is_eq()
-        }
+        (Some(a), Some(b)) => a.sets == b.sets,
         _ => false,
     });
     if let Some((position, asset)) = conflict
@@ -246,6 +248,43 @@ fn row_index<'a>(
     }
     if let Some((_, reason)) = invalid {
         return Err(failed(reason));
+    }
+    Ok(index)
+}
+
+fn target_index<'a>(
+    coordinates: &'a [TargetCoordinate<'a>],
+) -> Result<SortedIndex<OpaqueTarget, Option<&'a TargetTotal<'a>>>, PreparationFault> {
+    // (´alg:rvalues:prepare´) Keep target coverage independent of token coordinates.
+    let mut pairs = Vec::new();
+    reserve_exact(&mut pairs, coordinates.len());
+    let mut invalid = None;
+    for (position, coordinate) in coordinates.iter().enumerate() {
+        let target = coordinate.target();
+        let value = match coordinate {
+            TargetCoordinate::Absent(_) => None,
+            TargetCoordinate::Present(row) => {
+                if amount::is_zero(row.amount.amount()) {
+                    invalid = Some((position, target));
+                    break;
+                }
+                Some(row)
+            }
+        };
+        pairs.push((target, position, value));
+    }
+    let (index, conflict) = normalize(pairs, |a: Option<&TargetTotal<'_>>, b| match (a, b) {
+        (None, None) => true,
+        (Some(a), Some(b)) => amount::compare(a.amount.amount(), b.amount.amount()).is_eq(),
+        _ => false,
+    });
+    if let Some((position, target)) = conflict
+        && invalid.is_none_or(|(later, _)| position < later)
+    {
+        return Err(failed(RefusedOperand::ConflictingTarget(target)));
+    }
+    if let Some((_, target)) = invalid {
+        return Err(failed(RefusedOperand::NonpositiveTarget(target)));
     }
     Ok(index)
 }
@@ -319,7 +358,7 @@ pub(crate) fn prepare<'a, 'b, B>(
     basis: &'b B,
 ) -> Result<Prepared<'a, 'b, B>, PreparationFault> {
     // (´case:rvalues:completeness´) (´postc:rvalues:prepare´)
-    let (coordinate_values, named_values, word) = match position {
+    let (target_values, coordinate_values, named_values, word) = match position {
         PositionInput::Absent => return Err(PreparationFault::NoReading),
         PositionInput::Unavailable => return Err(PreparationFault::Unable(UnableNeed::Position)),
         _ => position.selected().expect("selected position has values"),
@@ -329,10 +368,9 @@ pub(crate) fn prepare<'a, 'b, B>(
     let acts = act_index(operands)?;
     let new_acts = first_new_acts(operands.a, operands.q);
     for author in operands
-        .frame
+        .a
         .iter()
-        .map(|row| row.author)
-        .chain(operands.a.iter().map(|act| act.author))
+        .map(|act| act.author)
         .chain(new_acts.iter().map(|act| act.author))
     {
         if !openings.contains_key(&author) {
@@ -347,12 +385,19 @@ pub(crate) fn prepare<'a, 'b, B>(
         }
     }
 
+    let totals = target_index(target_values)?;
     let rows = row_index(coordinate_values)?;
+    for row in operands.frame {
+        if !totals.contains_key(&row.target) {
+            return Err(PreparationFault::Unable(UnableNeed::TargetCoordinate(
+                row.target,
+            )));
+        }
+    }
     for author in operands
-        .frame
+        .a
         .iter()
-        .map(|row| row.author)
-        .chain(operands.a.iter().map(|act| act.author))
+        .map(|act| act.author)
         .chain(new_acts.iter().map(|act| act.author))
     {
         let asset = openings[&author];
@@ -380,6 +425,7 @@ pub(crate) fn prepare<'a, 'b, B>(
         openings,
         acts,
         new_acts,
+        totals,
         rows,
         _sets: sets,
         incidence,
@@ -392,7 +438,10 @@ pub(crate) fn prepare<'a, 'b, B>(
 mod tests {
     use super::*;
     use crate::{Outcome, read};
-    use oracle_reading_types::{ActWords, GrossAmount, NamedWords, Opening, RootName};
+    use oracle_reading_types::{
+        ActWords, FrameAmount, FrameRow, GrossAmount, NamedWords, Opening, RootName,
+        TargetCoordinate, TargetTotal,
+    };
 
     fn bytes(last: u8) -> [u8; 32] {
         let mut bytes = [0; 32];
@@ -462,15 +511,13 @@ mod tests {
             act: act.id,
             words: &[],
         }];
-        let rows = [Coordinate::Present(NewRow {
+        let rows = [Coordinate::Present(TokenRow {
             asset: a,
-            gross: GrossAmount::from_magnitude(&[1]),
             sets: &[s],
         })];
         let s2 = KeySetName::from_bytes(bytes(2));
-        let two_set_rows = [Coordinate::Present(NewRow {
+        let two_set_rows = [Coordinate::Present(TokenRow {
             asset: a,
-            gross: GrossAmount::from_magnitude(&[1]),
             sets: &[s, s2],
         })];
         let absent_rows = [Coordinate::Absent(a)];
@@ -479,16 +526,19 @@ mod tests {
             words: &[d],
         }];
         let selected = PositionInput::Proposed {
+            totals: &[],
             rows: &rows,
             sets: &named,
             proposed_word: CommitmentWord::from_bytes(bytes(1)),
         };
         let missing_set = PositionInput::Proposed {
+            totals: &[],
             rows: &two_set_rows,
             sets: &named,
             proposed_word: CommitmentWord::from_bytes(bytes(1)),
         };
         let absent_asset = PositionInput::Proposed {
+            totals: &[],
             rows: &absent_rows,
             sets: &[],
             proposed_word: CommitmentWord::from_bytes(bytes(1)),
@@ -575,6 +625,7 @@ mod tests {
             ..base
         };
         let repeated_position = PositionInput::Proposed {
+            totals: &[],
             rows: &equal_rows,
             sets: &equal_named,
             proposed_word: CommitmentWord::from_bytes(bytes(1)),
@@ -621,13 +672,13 @@ mod tests {
         ));
 
         let different = Coordinate::Absent(a);
-        let malformed = Coordinate::Present(NewRow {
+        let malformed = Coordinate::Present(TokenRow {
             asset: a,
-            gross: GrossAmount::from_magnitude(&[1]),
             sets: &[s2, s],
         });
         let earlier_conflict = [rows[0], different, malformed];
         let conflict_position = PositionInput::Proposed {
+            totals: &[],
             rows: &earlier_conflict,
             sets: &named,
             proposed_word: CommitmentWord::from_bytes(bytes(1)),
@@ -638,6 +689,7 @@ mod tests {
         ));
         let malformed_repeat = [rows[0], malformed];
         let malformed_position = PositionInput::Proposed {
+            totals: &[],
             rows: &malformed_repeat,
             sets: &named,
             proposed_word: CommitmentWord::from_bytes(bytes(1)),
@@ -651,6 +703,7 @@ mod tests {
             words: &[other_word, d],
         }];
         let invalid_position = PositionInput::Proposed {
+            totals: &[],
             rows: &rows,
             sets: &invalid_named,
             proposed_word: CommitmentWord::from_bytes(bytes(1)),
@@ -670,6 +723,7 @@ mod tests {
             },
         ];
         let conflict_position = PositionInput::Proposed {
+            totals: &[],
             rows: &rows,
             sets: &conflicting_sets,
             proposed_word: CommitmentWord::from_bytes(bytes(1)),
@@ -687,6 +741,7 @@ mod tests {
             },
         ];
         let conflict_position = PositionInput::Proposed {
+            totals: &[],
             rows: &rows,
             sets: &conflict_then_unordered,
             proposed_word: CommitmentWord::from_bytes(bytes(1)),
@@ -697,5 +752,104 @@ mod tests {
         ));
         assert_eq!(openings[0].asset, a);
         assert_eq!(rows[0].asset(), a);
+
+        // (´verif:rvalues:preparation´) Frame coverage uses only the target domain.
+        let target = OpaqueTarget::from_bytes(*a.as_bytes());
+        let frame = [FrameRow {
+            target,
+            amount: FrameAmount::from_magnitude(&[]),
+        }];
+        let frame_only = Operands {
+            frame: &frame,
+            q: &[],
+            openings: &[],
+            words: &[],
+            ..base
+        };
+        let no_target = PositionInput::Proposed {
+            totals: &[],
+            rows: &rows,
+            sets: &named,
+            proposed_word: CommitmentWord::from_bytes(bytes(1)),
+        };
+        assert!(matches!(read(&frame_only, &no_target, &()).outcome,
+            Outcome::Unable(UnableNeed::TargetCoordinate(key)) if key == target));
+        let absent_target = [TargetCoordinate::Absent(target)];
+        let absent = PositionInput::Proposed {
+            totals: &absent_target,
+            rows: &rows,
+            sets: &named,
+            proposed_word: CommitmentWord::from_bytes(bytes(1)),
+        };
+        assert!(matches!(read(&frame_only, &absent, &()).outcome,
+            Outcome::Compared(checks) if checks.frame()));
+        let nonzero_frame = [FrameRow {
+            target,
+            amount: FrameAmount::from_magnitude(&[1]),
+        }];
+        let nonzero_frame_only = Operands {
+            frame: &nonzero_frame,
+            ..frame_only
+        };
+        assert!(matches!(read(&nonzero_frame_only, &absent, &()).outcome,
+            Outcome::Compared(checks) if !checks.frame()));
+        let zero = [TargetCoordinate::Present(TargetTotal {
+            target,
+            amount: GrossAmount::from_magnitude(&[0, 0]),
+        })];
+        let zero_position = PositionInput::Proposed {
+            totals: &zero,
+            rows: &rows,
+            sets: &named,
+            proposed_word: CommitmentWord::from_bytes(bytes(1)),
+        };
+        assert!(matches!(read(&frame_only, &zero_position, &()).outcome,
+            Outcome::Refused(RefusedOperand::NonpositiveTarget(key)) if key == target));
+        let positive = TargetCoordinate::Present(TargetTotal {
+            target,
+            amount: GrossAmount::from_magnitude(&[0, 2]),
+        });
+        let equal = TargetCoordinate::Present(TargetTotal {
+            target,
+            amount: GrossAmount::from_magnitude(&[2]),
+        });
+        let equal_rows = [positive, equal];
+        let equal_position = PositionInput::Proposed {
+            totals: &equal_rows,
+            rows: &rows,
+            sets: &named,
+            proposed_word: CommitmentWord::from_bytes(bytes(1)),
+        };
+        assert!(matches!(
+            read(&frame_only, &equal_position, &()).outcome,
+            Outcome::Compared(_)
+        ));
+        let two_frame = [FrameRow {
+            target,
+            amount: FrameAmount::from_magnitude(&[2]),
+        }];
+        let positive_frame_only = Operands {
+            frame: &two_frame,
+            ..frame_only
+        };
+        let no_tokens = PositionInput::Proposed {
+            totals: &equal_rows,
+            rows: &[],
+            sets: &[],
+            proposed_word: CommitmentWord::from_bytes(bytes(1)),
+        };
+        assert!(
+            matches!(read(&positive_frame_only, &no_tokens, &()).outcome,
+            Outcome::Compared(checks) if checks.frame())
+        );
+        let conflict_rows = [positive, TargetCoordinate::Absent(target)];
+        let conflict_position = PositionInput::Proposed {
+            totals: &conflict_rows,
+            rows: &rows,
+            sets: &named,
+            proposed_word: CommitmentWord::from_bytes(bytes(1)),
+        };
+        assert!(matches!(read(&frame_only, &conflict_position, &()).outcome,
+            Outcome::Refused(RefusedOperand::ConflictingTarget(key)) if key == target));
     }
 }

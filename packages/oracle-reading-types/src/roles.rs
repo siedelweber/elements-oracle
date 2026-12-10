@@ -26,6 +26,7 @@ macro_rules! role {
 }
 
 role!(TokenAsset);
+role!(OpaqueTarget);
 role!(ActorName);
 role!(ActId);
 role!(KeySetName);
@@ -52,5 +53,13 @@ mod tests {
         let mut long = bytes.to_vec();
         long.push(1);
         assert_eq!(TokenAsset::try_from_slice(&long), Err(RoleLengthError));
+        let target = OpaqueTarget::from_bytes(bytes);
+        assert_eq!(target.as_bytes(), &bytes);
+        assert_eq!(OpaqueTarget::try_from_slice(&bytes), Ok(target));
+        assert_eq!(
+            OpaqueTarget::try_from_slice(&bytes[..31]),
+            Err(RoleLengthError)
+        );
+        assert_eq!(OpaqueTarget::try_from_slice(&long), Err(RoleLengthError));
     }
 }
