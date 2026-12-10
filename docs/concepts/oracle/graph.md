@@ -16,7 +16,7 @@
 
 **Non-example (A use is not a scope)** · `nonex:oraclegraph:use` Two proofs at different good blocks can establish the same movement under one scope, while another burn asset or genesis selects another scope rather than another proof of the same subject (`def:oraclegraph:scope`).
 
-**Definition (Interpretation version)** · `def:oraclegraph:version` A version fixes the interpretation, reading families, profiles and operations (`def:oraclegraph:scope`).
+**Definition (Interpretation version)** · `def:oraclegraph:version` The complete interpretation identity fixes the interpretation, reading families, profiles and operations (`def:oraclegraph:scope`). Before stability its v0 identifier alone is not that identity: the selected meaning's unversioned magic distinguishes replacements under (`rule:composition:versions`).
 
 ## Evidence is established at its use · `sec:oraclegraph:reliance`
 
