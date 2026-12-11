@@ -422,6 +422,15 @@ mod tests {
                 .map(|(a, n)| (*a, n.as_bytes().to_vec()))
                 .collect::<Vec<_>>()
         );
+        // (´verif:ftotals:patch´) Reversing contributions preserves included totals too.
+        assert_eq!(
+            x.included_totals()
+                .map(|(target, amount)| (*target, amount.as_bytes().to_vec()))
+                .collect::<Vec<_>>(),
+            y.included_totals()
+                .map(|(target, amount)| (*target, amount.as_bytes().to_vec()))
+                .collect::<Vec<_>>()
+        );
         let duplicate = [c1, c1];
         let duplicate_request = GrossRequest {
             basis: &basis,
@@ -473,6 +482,18 @@ mod tests {
 
         // (´verif:ftotals:account´) The second group's magnitude follows one private sum.
         crate::storage::fail_after(Some(10));
+        let failed = std::panic::catch_unwind(|| prepare_gross(&p1));
+        crate::storage::fail_after(None);
+        assert_eq!(
+            failed.err().unwrap().downcast_ref::<&str>(),
+            Some(&"unable to allocate more memory")
+        );
+        assert_eq!(priors[0], (a, PriorTotal::Present(&[7])));
+        assert_eq!(pair[0].subject(), first);
+
+        // (´verif:ftotals:patch´) Priors, outputs, grouped references and the
+        // cumulative result reserve first; the fifth reservation is the included result.
+        crate::storage::fail_after(Some(4));
         let failed = std::panic::catch_unwind(|| prepare_gross(&p1));
         crate::storage::fail_after(None);
         assert_eq!(
