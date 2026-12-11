@@ -1,4 +1,6 @@
-//! Borrowed native-field roles for local qualification (´reg:wguide:crates´).
+//! Borrowed native-field roles for local qualification and supplied reads (´reg:wguide:crates´), (´reg:neguide:modules´).
+
+pub mod read;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct RoleLengthError;
