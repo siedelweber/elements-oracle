@@ -4,7 +4,7 @@
 
 **Preamble (A narrow native evidence register)** · `pref:oracleevidence:scope` This register owns the native naming, reduction and leaf-size facts used by evaluation and the source premises of the reading's amount-range argument. Shared issuance and chain-validity facts retain their homes in the chain's evidence register (`reg:chainevidence:sources`). Source inspection establishes neither the state of a running deployment nor realization of the covenant premise (`cav:practice:repository-boundary`).
 
-**Fact (Native naming inputs)** · `fact:oracleevidence:names` A transaction's native identifier hashes its base serialization. A header's native name hashes the configured header form and excludes the block proof's witness. These name preimages have no oracle envelope (`tab:oracleevidence:locations`).
+**Fact (Native naming inputs)** · `fact:oracleevidence:names` A transaction's native transaction identifier hashes its base serialization; its witness transaction identifier hashes its full native serialization, including witnesses when present, and equals the transaction identifier when no witness is present. A header's native block hash hashes the configured committed header form and excludes the block proof's witness. It therefore does not identify a particular solution or signblock witness. These name preimages have no oracle envelope (`tab:oracleevidence:locations`).
 
 **Fact (Transaction base fields)** · `fact:oracleevidence:base` The base serialization retains version, input and output vectors, issuance fields and locktime, but no witness payload. Its vector framing is finite, and each ordinary input names its parent outpoint (`tab:oracleevidence:locations`).
 
