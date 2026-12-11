@@ -643,6 +643,76 @@ fn final_record_order() {
     assert_eq!(left, right);
     assert_eq!(left_bytes, right_bytes);
     assert!(matches!(left, FinalRecordsOutcome::Framed { count: 3, .. }));
+
+    // (´verif:fnormcheck:order´) Shuffled included targets keep their literal
+    // order beside token rows from two different native assets.
+    let first_asset = NativeAsset::from_bytes([1; 32]);
+    let second_asset = NativeAsset::from_bytes([2; 32]);
+    let first_target = BurnTarget::from_bytes([1; 32]);
+    let second_target = BurnTarget::from_bytes([2; 32]);
+    let third_target = BurnTarget::from_bytes([3; 32]);
+    let one = gross(&[1]);
+    let two = gross(&[2]);
+    let three = gross(&[3]);
+    let token_changes = [
+        FinalRecordChange {
+            predecessor: PriorRecord::Absent,
+            final_value: token(&second_asset, [4; 32]),
+        },
+        FinalRecordChange {
+            predecessor: PriorRecord::Absent,
+            final_value: token(&first_asset, [4; 32]),
+        },
+    ];
+    let reversed_tokens = [token_changes[1], token_changes[0]];
+    let included = [
+        RecordRef::IncludedTotal {
+            target: &third_target,
+            total: &three,
+        },
+        RecordRef::IncludedTotal {
+            target: &first_target,
+            total: &one,
+        },
+        RecordRef::IncludedTotal {
+            target: &second_target,
+            total: &two,
+        },
+    ];
+    let shuffled_included = [included[2], included[0], included[1]];
+    let window = [RecordRef::Window {
+        identity: &[4; 32],
+        names: &[],
+    }];
+    let supplied = FinalRecordsRequest {
+        basis: &fixture,
+        changes: &token_changes,
+        included_totals: &included,
+        catalogue: &window,
+        publications: &[],
+    };
+    let shuffled = FinalRecordsRequest {
+        changes: &reversed_tokens,
+        included_totals: &shuffled_included,
+        ..supplied
+    };
+    let (left, left_bytes) = outcome(&supplied);
+    let (right, right_bytes) = outcome(&shuffled);
+    assert_eq!(left, right);
+    assert_eq!(left_bytes, right_bytes);
+    assert!(matches!(left, FinalRecordsOutcome::Framed { count: 6, .. }));
+    assert_eq!(left_bytes[0], 1);
+    assert_eq!(&left_bytes[9..41], first_asset.as_bytes());
+    assert_eq!(left_bytes[294], 1);
+    assert_eq!(&left_bytes[303..335], second_asset.as_bytes());
+    assert_eq!(left_bytes[588], 3);
+    assert_eq!(left_bytes[654], 6);
+    assert_eq!(&left_bytes[663..695], first_target.as_bytes());
+    assert_eq!(left_bytes[713], 6);
+    assert_eq!(&left_bytes[722..754], second_target.as_bytes());
+    assert_eq!(left_bytes[772], 6);
+    assert_eq!(&left_bytes[781..813], third_target.as_bytes());
+    assert!(left_bytes[831..].iter().all(|byte| *byte == 0x5a));
 }
 
 /// ´test:unit:final-record-failure´
@@ -715,6 +785,28 @@ fn final_record_failure() {
             FinalRecordsRefused::DuplicateKey
         )
     );
+
+    // (´verif:fnormcheck:failure´) The valid change reserves first; the
+    // second reservation grows the included-total index after private progress.
+    let included_only = [included];
+    let supplied = FinalRecordsRequest {
+        basis: &fixture,
+        changes: &changes,
+        included_totals: &included_only,
+        catalogue: &[],
+        publications: &[],
+    };
+    let mut sentinel = vec![0x5a; 4096];
+    crate::storage::fail_after(Some(1));
+    let failed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let _ = write_final_records(&supplied, &mut sentinel);
+    }));
+    crate::storage::fail_after(None);
+    assert_eq!(
+        failed.unwrap_err().downcast_ref::<&str>(),
+        Some(&"unable to allocate more memory")
+    );
+    assert!(sentinel.iter().all(|byte| *byte == 0x5a));
 
     let duplicate = [change, change];
     let (result, _) = outcome(&request(&fixture, &duplicate, &[], &[]));
@@ -893,6 +985,37 @@ fn final_record_failure() {
             FinalRecordsRefused::WrongRole
         )
     );
+    // (´verif:fnormcheck:failure´) Changes precede included totals, which
+    // precede the catalogue, even when both neighbouring phases would refuse.
+    let supplied = FinalRecordsRequest {
+        basis: &fixture,
+        changes: &wrong,
+        included_totals: &wrong_included,
+        catalogue: &bad_catalogue,
+        publications: &[],
+    };
+    let (result, bytes) = outcome(&supplied);
+    assert_eq!(
+        result,
+        refused(
+            FinalRecordLocation::Change(0),
+            FinalRecordsRefused::KeyMismatch
+        )
+    );
+    assert!(bytes.iter().all(|byte| *byte == 0x5a));
+    let supplied = FinalRecordsRequest {
+        changes: &[],
+        ..supplied
+    };
+    let (result, bytes) = outcome(&supplied);
+    assert_eq!(
+        result,
+        refused(
+            FinalRecordLocation::IncludedTotal(0),
+            FinalRecordsRefused::WrongRole
+        )
+    );
+    assert!(bytes.iter().all(|byte| *byte == 0x5a));
     let bad_publication = [FinalPublication {
         record: row,
         required_windows: &[],
