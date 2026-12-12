@@ -4,54 +4,90 @@ use crate::{BlockHash, TransactionId};
 
 /// Owner-supplied native read roles and their complete value comparisons (´def:nevalues:roles´), (´conv:nevalues:equality´).
 pub trait NativeReadRoles {
+    /// Complete retrievable configuration identity (´def:nevalues:roles´), (´conv:nevalues:equality´).
     type ConfigurationIdentity: ?Sized;
+    /// Complete applicable chain, configuration and place association (´def:nevalues:roles´), (´conv:nevalues:equality´).
     type Association: ?Sized;
+    /// Extent and basis of a not-found search (´def:nevalues:roles´), (´expl:nevalues:outcomes´).
     type SearchContext: ?Sized;
+    /// Owner-supplied refusal cause (´def:nevalues:roles´), (´expl:nevalues:outcomes´).
     type Refusal: ?Sized;
+    /// Owner-supplied unmet acquisition obligation (´def:nevalues:roles´), (´expl:nevalues:outcomes´).
     type AcquisitionObligation: ?Sized;
 
+    /// Compare complete configuration identities as values (´conv:nevalues:equality´).
     fn same_configuration(
         left: &Self::ConfigurationIdentity,
         right: &Self::ConfigurationIdentity,
     ) -> bool;
 
+    /// Compare complete associations as values (´conv:nevalues:equality´).
     fn same_association(left: &Self::Association, right: &Self::Association) -> bool;
 }
 
 /// The native subject named by a read question (´tab:nevalues:views´).
 pub enum ReadSubject<'a, R: NativeReadRoles> {
-    Transaction(TransactionId),
-    Header(BlockHash),
+    /// A transaction named by its native identity (´tab:nevalues:views´).
+    Transaction(
+        /// The transaction identity in native byte order (´schema:nevalues:views´).
+        TransactionId,
+    ),
+    /// A header named by its native block hash (´tab:nevalues:views´).
+    Header(
+        /// The block hash in native byte order (´schema:nevalues:views´).
+        BlockHash,
+    ),
+    /// A transaction's inclusion in one containing block (´tab:nevalues:views´).
     Inclusion {
+        /// The included transaction identity (´tab:nevalues:views´).
         transaction: TransactionId,
+        /// The containing block hash (´tab:nevalues:views´).
         block: BlockHash,
     },
-    Configuration(&'a R::ConfigurationIdentity),
+    /// An owner-supplied complete configuration identity (´tab:nevalues:views´).
+    Configuration(
+        /// The borrowed configuration identity (´conv:nevalues:equality´).
+        &'a R::ConfigurationIdentity,
+    ),
 }
 
 /// A read question with its complete supplied association (´tab:nevalues:views´).
 pub struct ReadNeed<'a, R: NativeReadRoles> {
+    /// The exact native subject requested (´tab:nevalues:views´).
     pub subject: ReadSubject<'a, R>,
+    /// The complete supplied association for this question (´tab:nevalues:views´).
     pub association: &'a R::Association,
 }
 
 /// The outcome reported for a supplied read question (´tab:nevalues:views´), (´expl:nevalues:outcomes´).
 pub enum ReadObservation<'a, R: NativeReadRoles> {
-    Bytes(&'a [u8]),
+    /// Complete supplied content, without native interpretation (´pre:nevalues:bytes´).
+    Bytes(
+        /// The original borrowed content bytes (´tab:nevalues:views´).
+        &'a [u8],
+    ),
+    /// A not-found observation scoped to its reported search context (´expl:nevalues:outcomes´).
     NotFound {
+        /// The precise search extent and basis observed (´expl:nevalues:outcomes´).
         search: &'a R::SearchContext,
     },
+    /// A typed owner-supplied refusal (´expl:nevalues:outcomes´).
     Refused {
+        /// The refusal cause without conversion (´expl:nevalues:outcomes´).
         cause: &'a R::Refusal,
     },
+    /// An unmet acquisition obligation (´expl:nevalues:outcomes´).
     Unavailable {
+        /// The obligation still awaiting acquisition (´expl:nevalues:outcomes´).
         obligation: &'a R::AcquisitionObligation,
     },
 }
 
 /// An observation retained with the question its supplier reports answering (´tab:nevalues:views´).
 pub struct ReadAnswer<'a, R: NativeReadRoles> {
+    /// The question this supplier reports answering (´expl:nevalues:outcomes´).
     pub need: &'a ReadNeed<'a, R>,
+    /// The unchanged outcome for that reported question (´expl:nevalues:outcomes´).
     pub observation: ReadObservation<'a, R>,
 }
 
@@ -126,6 +162,11 @@ mod tests {
             configuration: 2,
             place: 3,
         };
+        let other_place = Association {
+            chain: 1,
+            configuration: 2,
+            place: 4,
+        };
         let transaction_bytes = core::array::from_fn(|i| i as u8);
         let block_bytes = core::array::from_fn(|i| (i as u8).wrapping_add(32));
         let reversed_transaction = core::array::from_fn(|i| transaction_bytes[31 - i]);
@@ -144,6 +185,11 @@ mod tests {
             association: &association,
         };
         assert!(answer.corresponds_to(&equal));
+        let changed_transaction_place = ReadNeed {
+            subject: ReadSubject::Transaction(transaction),
+            association: &other_place,
+        };
+        assert!(!answer.corresponds_to(&changed_transaction_place));
         let reversed = ReadNeed {
             subject: ReadSubject::Transaction(TransactionId::from_bytes(reversed_transaction)),
             association: &association,
@@ -154,6 +200,12 @@ mod tests {
             association: &association,
         };
         assert!(!answer.corresponds_to(&header_with_equal_bytes));
+        let configuration = Configuration([7, 8, 9]);
+        let configuration_against_transaction = ReadNeed {
+            subject: ReadSubject::Configuration(&configuration),
+            association: &association,
+        };
+        assert!(!answer.corresponds_to(&configuration_against_transaction));
 
         let reported_inclusion = ReadNeed::<Fixture> {
             subject: ReadSubject::Inclusion { transaction, block },
@@ -168,6 +220,11 @@ mod tests {
             association: &association,
         };
         assert!(inclusion_answer.corresponds_to(&equal_inclusion));
+        let changed_inclusion_place = ReadNeed {
+            subject: ReadSubject::Inclusion { transaction, block },
+            association: &other_place,
+        };
+        assert!(!inclusion_answer.corresponds_to(&changed_inclusion_place));
         let changed_transaction = ReadNeed {
             subject: ReadSubject::Inclusion {
                 transaction: TransactionId::from_bytes(reversed_transaction),
@@ -198,6 +255,11 @@ mod tests {
             association: &association,
         };
         assert!(header_answer.corresponds_to(&equal_header));
+        let changed_header_place = ReadNeed {
+            subject: ReadSubject::Header(block),
+            association: &other_place,
+        };
+        assert!(!header_answer.corresponds_to(&changed_header_place));
         let reversed_block = ReadNeed {
             subject: ReadSubject::Header(BlockHash::from_bytes(core::array::from_fn(|i| {
                 block_bytes[31 - i]
