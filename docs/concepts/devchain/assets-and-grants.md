@@ -30,7 +30,7 @@
 
 **Requirement (Recoverable token openings from origin)** · `req:chainassets:public-openings` Every token created for continued issuance by this program must have publicly reconstructible asset-opening data from its first output onward, with admissible proofs. Recovery must not depend on a secret blinder stored only in a lost database (`prin:devchain:no-cache-authority`), (`fact:chainevidence:issuance`).
 
-**Gate (Admit the recoverable issuance form)** · `gate:chainassets:recoverable-issuance` Initial issuance waits until the nonzero public-blinder recipe, token outputs and proof construction satisfy native validation and recovery from public data. The chain domain owns that realization, and the consumer owns admission of the Issuance signer (`req:chainassets:public-openings`), (`open:chaincap:admission`).
+**Gate (Admit the recoverable issuance form)** · `gate:chainassets:recoverable-issuance` Initial issuance waits until the nonzero public-blinder recipe, token outputs and proof construction satisfy native validation and recovery from public data. The chain domain owns that realization, and the oracle deployment owns its Issuance role and mapping admission while the wallet retains primitive/custody evidence, with consumer process admission additionally required for its hosted integration (`req:chainassets:public-openings`), (`open:chaincap:admission`).
 
 **Caveat (Legacy tokens)** · `cav:chainassets:legacy-token` A matching key cannot recover an unavailable opening for an existing confidential token. That asset's new supply may stop, although existing coins can still be transferred or burned and other capabilities remain usable (`fact:chainevidence:issuance`), (`req:chainassets:public-openings`).
 
