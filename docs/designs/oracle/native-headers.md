@@ -1,6 +1,6 @@
 # Header document proposals · `guide:onative:headers`
 
-**Proposal (The committed header preimage)** · `proposal:onative:committed-header` Use identity io.github.siedelweber.elementsoracle.native-committed-header with committed-header as the body of (`listing:onative:carrier`). The five fixed native fields are serialized-version LE4, 32-byte previous-block, 32-byte transaction-root, time LE4 and height LE4; the extension follows without any CBOR framing. Bit 31 of the retained version selects dynamic federation and must agree with the selected extension in (`listing:onative:headers`). A static committed extension contains the prefixed challenge only; a dynamic committed extension contains current and proposed parameters only. Preserve the serialized high bit even though the fork's parsed version strips it. Blockhash hashes this complete committed preimage with (`proposal:onative:naming`), never a full-header serialization with a cleared witness: that serialization still adds an empty solution or signblock-stack count. The form establishes neither signature validity nor an authenticated good-block premise (`alg:oevidence:headers`), (`def:oraclegraph:native-names`).
+**Proposal (The committed header preimage)** · `proposal:onative:committed-header` Use identity io.github.siedelweber.elementsoracle.native-committed-header with checked-committed-header from (`listing:onative:committed-checks`) as the body of (`listing:onative:carrier`). The five fixed native fields are serialized-version LE4, 32-byte previous-block, 32-byte transaction-root, time LE4 and height LE4; the extension follows without any CBOR framing. Bit 31 of the retained version selects dynamic federation and must agree with the selected extension in (`listing:onative:headers`). A static committed extension contains the prefixed challenge only; a dynamic committed extension contains current and proposed parameters only. Preserve the serialized high bit even though the fork's parsed version strips it. Blockhash hashes this complete committed preimage with (`proposal:onative:naming`), never a full-header serialization with a cleared witness: that serialization still adds an empty solution or signblock-stack count. The form establishes neither signature validity nor an authenticated good-block premise (`alg:oevidence:headers`), (`def:oraclegraph:native-names`).
 
 **Listing (Header fields)** · `listing:onative:headers`
 
@@ -23,9 +23,81 @@ signed-header = [serialized-version: u32-le, previous-block: word32,
                  extension: signed-extension]
 ```
 
-**Proposal (Signed headers retain the entire instance)** · `proposal:onative:signed-header` Use identity io.github.siedelweber.elementsoracle.native-signed-header with signed-header as the body of (`listing:onative:carrier`). Static form retains both length-prefixed challenge and solution; dynamic form retains current and proposed parameters followed by the counted stack of length-prefixed signblock witness items. A null parameter contributes native 00 alone; compact contributes 01, script, witness-limit LE4 and 32-byte elided-root; full contributes 02, script, witness-limit LE4, fedpeg program, fedpeg script and counted extension blobs. Scripts and extensions retain exact bytes; parsing them does not execute them or enforce the witness limit. Projecting the signed form to the committed form removes the solution or signblock stack and all its framing, without altering the fixed fields or parameters. The full signed header has no native name; its blockhash binds only that projection. Retain the immutable instance and acquisition/preparation association independently of equal blockhashes (`expl:oraclegraph:unnamed-material`), (`proto:oevidence:lifetime`). A later challenge or production check uses that exact instance and its own stronger evidence, not a byte replacement with the same hash (`proposal:onative:accepted-bytes`).
+**Proposal (Signed headers retain the entire instance)** · `proposal:onative:signed-header` Use identity io.github.siedelweber.elementsoracle.native-signed-header with checked-signed-header from (`listing:onative:signed-checks`) as the body of (`listing:onative:carrier`). Static form retains both length-prefixed challenge and solution; dynamic form retains current and proposed parameters followed by the counted stack of length-prefixed signblock witness items. A null parameter contributes native 00 alone; compact contributes 01, script, witness-limit LE4 and 32-byte elided-root; full contributes 02, script, witness-limit LE4, fedpeg program, fedpeg script and counted extension blobs. Scripts and extensions retain exact bytes; parsing them does not execute them or enforce the witness limit. Projecting the signed form to the committed form removes the solution or signblock stack and all its framing, without altering the fixed fields or parameters. The full signed header has no native name; its blockhash binds only that projection. Retain the immutable instance and acquisition/preparation association independently of equal blockhashes (`expl:oraclegraph:unnamed-material`), (`proto:oevidence:lifetime`). A later challenge or production check uses that exact instance and its own stronger evidence, not a byte replacement with the same hash (`proposal:onative:accepted-bytes`).
 
-**Proposal (Header constraint bindings)** · `proposal:onative:header-constraints` Apply the shared blob and collection obligations of (`proposal:onative:constraints`) to every header field and nested parameter. Bind committed-extension alternatives by arity 1 (static) and 2 (dynamic), signed-extension alternatives by arity 2 (static) and 3 (dynamic), and params alternatives by leading literal 00 (null), 01 (compact) and 02 (full). Require unique completed selection at each occurrence, then require bit 31 of serialized-version LE4 at body position [0] to equal selection of the dynamic extension at [5]. Apply this to both header roots, including a signed-header embedded as a component. The branch binding follows structural selection rather than guessing an arm from the version bit. No parameter alternative is converted into another and no empty witness stands for an absent field. These constraints realize (`req:oraclegraph:native-fields`) through (`proposal:onative:correspondence`), while chain compatibility remains (`open:onative:admission`).
+**Proposal (Header constraint bindings)** · `proposal:onative:header-constraints` Apply the shared blob and collection obligations of (`proposal:onative:constraints`) to every header field and nested parameter. Bind committed-extension alternatives by arity 1 (static) and 2 (dynamic), signed-extension alternatives by arity 2 (static) and 3 (dynamic), and params alternatives by leading literal 00 (null), 01 (compact) and 02 (full). Require unique completed selection at each occurrence, then require bit 31 of serialized-version LE4 at body position [0] to equal selection of the dynamic extension at [5]. Attach (`listing:onative:committed-checks`) and (`listing:onative:signed-checks`) to their respective header types. Paths [0] and [5] are header-local, so the checked signed-header component retains them when nested within inclusion; its nested descriptor is evaluated before the enclosing inclusion descriptor. The branch binding follows structural selection rather than guessing an arm from the version bit. No parameter alternative is converted into another and no empty witness stands for an absent field. These constraints realize (`req:oraclegraph:native-fields`) through (`proposal:onative:correspondence`), while chain compatibility remains (`open:onative:admission`).
+
+**Listing (Committed header checks)** · `listing:onative:committed-checks`
+
+```cddl
+checked-committed-header = committed-header .pn committed-header-checks
+committed-header-checks = ["io.github.siedelweber.pntransport.constraints", 1,
+  ["bindings",
+    ["label-branches", "extension",
+      ["at", [5]],
+      [["static", ["array-arity", 1]], ["dynamic", ["array-arity", 2]]]
+    ],
+    ["label-branches", "params-arm",
+      ["type", "params"],
+      [
+        ["null", ["leading-bytes", h'00']],
+        ["compact", ["leading-bytes", h'01']],
+        ["full", ["leading-bytes", h'02']]
+      ]
+    ]
+  ],
+  ["all",
+    ["check", "blob-lengths",
+      ["for-type", "native-blob", ["extent-length", ["prefix", "u8-tagged-le-min", [0]], [1]]]
+    ],
+    ["check", "stack-counts",
+      ["for-type", "stack", ["extent-count", ["prefix", "u8-tagged-le-min", [0]], [1]]]
+    ],
+    ["check", "version-extension",
+      ["iff",
+        ["bytes-bit", [0], "le", 4, 31],
+        ["eq", ["selected-alternative", "extension"], ["literal", "dynamic"]]
+      ]
+    ]
+  ]
+]
+```
+
+**Listing (Signed header checks)** · `listing:onative:signed-checks`
+
+```cddl
+checked-signed-header = signed-header .pn signed-header-checks
+signed-header-checks = ["io.github.siedelweber.pntransport.constraints", 1,
+  ["bindings",
+    ["label-branches", "extension",
+      ["at", [5]],
+      [["static", ["array-arity", 2]], ["dynamic", ["array-arity", 3]]]
+    ],
+    ["label-branches", "params-arm",
+      ["type", "params"],
+      [
+        ["null", ["leading-bytes", h'00']],
+        ["compact", ["leading-bytes", h'01']],
+        ["full", ["leading-bytes", h'02']]
+      ]
+    ]
+  ],
+  ["all",
+    ["check", "blob-lengths",
+      ["for-type", "native-blob", ["extent-length", ["prefix", "u8-tagged-le-min", [0]], [1]]]
+    ],
+    ["check", "stack-counts",
+      ["for-type", "stack", ["extent-count", ["prefix", "u8-tagged-le-min", [0]], [1]]]
+    ],
+    ["check", "version-extension",
+      ["iff",
+        ["bytes-bit", [0], "le", 4, 31],
+        ["eq", ["selected-alternative", "extension"], ["literal", "dynamic"]]
+      ]
+    ]
+  ]
+]
+```
 
 **Proposal (A block is an ordered collection)** · `proposal:onative:block-collection` A complete block remains its signed-header document and ordered full-transaction documents, with exact aggregate framing, not a BlockDoc. Reconstruct the signed header, the minimal CompactSize transaction count and every complete transaction in order. With minimal CompactSize that count has one spelling determined by the complete collection's cardinality; acquisition must first establish that the native count is backed by the complete supplied sequence and that no bytes trail it. A supplied subset is not thereby a complete block scan. Embedded components are checked under their selected contracts; the collection does not create an alternate standalone form or a new native name. The block's native identity remains its header's blockhash and does not by itself establish the ordered transactions' membership. This follows (`def:oraclegraph:native`), (`dec:oborder:coverage`) and (`proposal:onative:signed-header`); it chooses no new retention service or consumer storage operation.
 
