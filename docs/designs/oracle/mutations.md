@@ -16,10 +16,10 @@
 |Change selection (`sig:oraclemutate:selection`)|Composition and evaluator border; original and proposed meanings|(`sig:omutation:selection`), (`alg:ostate:resume`)|
 |Marker Origin (`sig:oraclemutate:marker-origin`)|Marker construction through composition; Origin intent, selected histories, control, complete effects and consumer admission|(`sig:mconstruct:calls`), (`schema:mconstruct:requests`), (`judg:mattempt:answers`)|
 |Marker Advance (`sig:oraclemutate:marker-advance`)|Marker construction through composition; predecessor, exact word, associated operands, intended control/effects and separate carry admission|(`sig:mconstruct:calls`), (`alg:mconstruct:subject`), (`def:mconstruct:ready`)|
-|Create actor (`sig:oraclemutate:author-create`)|elements-construction; IssuanceRequest and initial-window intent when present|(`sig:trequest:calls`), (`gate:trequest:locator`), (`sig:dwindow:check`)|
-|Continue actor (`sig:oraclemutate:author-continue`)|elements-construction; MovementRequest and next-window intent when present|(`sig:trequest:calls`), (`schema:trequest:fields`), (`sig:dwindow:check`)|
-|Actor participation (`sig:oraclemutate:author-participation`)|Enclosing token construction; Intersection placement and complete associated intent|(`sig:tprepare:component`), (`outlook:tprepare:carriers`)|
-|Complete next window (`sig:oraclemutate:declare`)|Declaration construction; supplied starting and pending basis, complete target or add/drop intent|(`sig:dwindow:check`), (`gate:dwindow:realization`)|
+|Create actor (`sig:oraclemutate:author-create`)|elements-construction; IssuanceRequest and initial-window intent when present|(`sig:trequest:calls`), (`gate:trequest:locator`), (`sig:dwindow:prepare`)|
+|Continue actor (`sig:oraclemutate:author-continue`)|elements-construction; MovementRequest and next-window intent when present|(`sig:trequest:calls`), (`schema:trequest:fields`), (`sig:dwindow:prepare`)|
+|Actor participation (`sig:oraclemutate:author-participation`)|Enclosing token construction; Intersection placement and complete associated intent|(`sig:tprepare:component`), (`alg:tprepare:enclosing`), (`outlook:tprepare:carriers`)|
+|Complete next window (`sig:oraclemutate:declare`)|Composition acquires exact starting/pending basis; declaration-window preparation with complete target and typed enclosing intent|(`sig:dwindow:acquire`), (`sig:dwindow:check`), (`sig:dwindow:prepare`), (`gate:dwindow:realization`)|
 |Contribution (`sig:oraclemutate:contribution`)|Burn construction; target coordinate, exact amount, burn unit, funding and placement|(`sig:battempt:prepare`), (`rule:bcomponent:placement`)|
 |Lineage Source (`sig:oraclemutate:lineage-source`)|Lineage construction; fixed parameters, zero prior handles and complete effects|(`sig:lconstruct:calls`), (`alg:lconstruct:source`)|
 |Lineage Continuation (`sig:oraclemutate:lineage-continue`)|Lineage construction; fixed parameters, one selected handle and complete effects|(`sig:lconstruct:calls`), (`alg:lconstruct:extend`)|
@@ -41,7 +41,7 @@
 |General asset creation|Complete native creation intent, funding/evidence and capability associations|PreparedCreation, RefusedCreation or NeedCreation at preparation; frozen intent and basis, later phase outcomes remain separate (`sig:chainsupply:asset-create`), (`proto:chainsupply:asset-create`)|
 |Actor creation/continuation|IssuanceRequest / MovementRequest|TokenConstructionAnswer; immutable request, invocation-local attempt and frozen preparation (`judg:tattempt:answer`), (`def:tattempt:state`)|
 |Single declaration|DeclarationRequest|DeclarationAnswer; word, placement, basis and live attempt (`judg:dconstruct:outcomes`), (`def:dconstruct:attempt`)|
-|Complete window|NextWindowIntent, WindowBasisView, PendingWindowView|NextWindowPlanAnswer; exact original supplied basis and complete target (`judg:dwindow:answer`)|
+|Complete window|NextWindowIntent, acquired basis and WholeWindowIntent; existing supplied views for the pure checker|NextWindowPlanAnswer for consistency; WindowConstructionAnswer with the original complete-window association and existing phase distinctions (`judg:dwindow:answer`), (`sig:dwindow:prepare`)|
 |Burn|BurnRequest and existing public realization operand|BurnConstructionAnswer; whole enclosing attempt (`sig:battempt:prepare`), (`judg:battempt:answer`)|
 |Lineage operations|LineageRequest and existing public realization operand|LineageAnswer; selected subjects, actual warrant answer and enclosing attempt (`sig:lconstruct:calls`), (`judg:lconstruct:answer`)|
 |Establishment|Claim, evidence and coverage|Judgement; exact grounds and complete retained version (`def:oborder:judgement`), (`dec:oborder:coverage`)|
