@@ -74,7 +74,7 @@
 
 **Recall (Naming)** · `recall:oracleanswers:naming` The supplied author openings are the subjects of (`inv:oracleread:naming`); their extraction remains a consumer obligation (`pre:oracleanswers:operands`).
 
-**Requirement (Single-valued author openings)** · `req:oracleanswers:author-function` Equal repeated openings coalesce, but conflicting assets for one author refuse before input order can affect any comparison (`def:oracleanswers:roles`).
+**Requirement (Single-valued author openings)** · `req:oracleanswers:author-function` Equal repeated openings coalesce, but conflicting assets for one author refuse before input order can affect any comparison (`def:oracleanswers:roles`). This is an operand-preparation requirement serving (`prin:oracleread:four-comparisons`), not an additional comparison in the reading's verdict.
 
 **Example (Two authors and independent target rows)** · `ex:oracleanswers:four` Let x and y open to distinct recognized assets a and b. Separately supply target rows (s,7) and (t,9) matching G(s)=7 and G(t)=9; the oracle neither needs nor checks an association of s or t with a or b. Let A contain an act by x and Q that act plus a new one by y, with supplied words d and e and only e in K(b). A matching nonzero next word and root give four true comparisons (`recall:oracleanswers:order`), (`recall:oracleanswers:frame`), (`recall:oracleanswers:authority`), (`recall:oracleanswers:naming`). Changing nine to eight fails Frame alone; supplying only d fails Authority alone. Omitting the new act's word set or y's required opening refuses before judgment (`recall:oracleread:operands`).
 
