@@ -8,7 +8,7 @@
 
 ## Shared-chain operation · `sec:oinv:shared-chain`
 
-**Recall (The shared-chain property)** · `recall:oinv:shared-chain` The defining property is (`inv:ovision:shared-chain`), with adoption in (`dec:ovision:shared-chain-adoption`); its scope includes query and optional mutation.
+**Recall (The shared-chain property)** · `recall:oinv:shared-chain` The defining property is (`inv:ovision:shared-chain`) in (`guide:oshared:concept`), with adoption in (`dec:ovision:shared-chain-adoption`); its scope includes query and optional mutation.
 
 **Explanation (Grounds of nonexclusive operation)** · `expl:oinv:shared-chain` The configured native rules, supported interpretation and limits of available history are the premises in (`cond:ovision:candidate`). Intention does not establish inclusion, and a signature does not establish branch permanence, for the reasons in (`arg:ovision:transaction-proposed`) and (`arg:ovision:signed-block-orphan`). These grounds allow local coordination without assuming away independent actors; they promise neither complete discovery nor finality.
 
