@@ -10,7 +10,7 @@
 
 **Recall (The shared-chain property)** · `recall:oinv:shared-chain` The defining property is (`inv:ovision:shared-chain`) in (`guide:oshared:concept`), with adoption in (`dec:ovision:shared-chain-adoption`); its scope includes query and optional mutation.
 
-**Explanation (Grounds of nonexclusive operation)** · `expl:oinv:shared-chain` The configured native rules, supported interpretation and limits of available history are the premises in (`cond:ovision:candidate`). Intention does not establish inclusion, and a signature does not establish branch permanence, for the reasons in (`arg:ovision:transaction-proposed`) and (`arg:ovision:signed-block-orphan`). These grounds allow local coordination without assuming away independent actors; they promise neither complete discovery nor finality.
+**Explanation (Grounds of nonexclusive operation)** · `expl:oinv:shared-chain` The configured native rules, supported interpretation and limits of available history are the premises in (`cond:ovision:candidate`). Intention does not establish inclusion, and a signature does not establish branch permanence, for the reasons in (`arg:ovision:transaction-proposed`) and (`arg:ovision:signed-block-orphan`). These grounds allow local coordination without assuming away independent actors; they promise neither complete discovery nor finality. The invariant defends (`prin:oprin:shared-chain`), (`prin:oprin:recognition-and-production`), (`prin:oprin:history-and-reliance`), (`prin:oprin:evidence-and-claims`) in the respects explained by (`arg:ovision:shared-chain-purpose`); that defence leaves these premises and limits unchanged.
 
 **Counterexample (A signature treated as finality)** · `cex:oinv:shared-chain` A locally signed block is later orphaned by a valid selected branch that excludes its marker movement. Continuing to answer on the new branch from that movement solely because the signature was local, without renewed evidence or an unavailable result, violates the shared-chain property (`recall:oinv:shared-chain`), (`cond:ovision:candidate`). Keeping the old answer under its old branch basis is not that violation.
 
@@ -20,7 +20,7 @@
 
 **Recall (The evidence property)** · `recall:oinv:evidence` The defining property is (`inv:oraclegraph:evidence`), adopted in (`dec:oraclegraph:evidence-adoption`), at both establishment and each reliance.
 
-**Explanation (Grounds of situated evidence)** · `expl:oinv:evidence` The place of use is fixed by (`rule:oraclegraph:reliance`), and the continuation evidence by (`cond:oraclesummary:evidence`). Stored evidence depends on the admitted custody basis in (`assum:oraclestore:custody`); the assumed or established status of each premise remains explicit under (`req:oraclepremise:reliance`). None of these turns the mathematical projection into a claim of available evidence.
+**Explanation (Grounds of situated evidence)** · `expl:oinv:evidence` The place of use is fixed by (`rule:oraclegraph:reliance`), and the continuation evidence by (`cond:oraclesummary:evidence`). Stored evidence depends on the admitted custody basis in (`assum:oraclestore:custody`); the assumed or established status of each premise remains explicit under (`req:oraclepremise:reliance`). None of these turns the mathematical projection into a claim of available evidence. The invariant defends (`prin:oprin:evidence-and-claims`), (`prin:oprin:shared-chain`), (`prin:oprin:history-and-reliance`) in the respects explained by (`arg:oraclegraph:evidence-purpose`); that defence leaves these premises and limits unchanged.
 
 **Recall (The sibling counterexample)** · `recall:oinv:evidence-violation` The existing case (`cex:oraclegraph:sibling`) shows why a proof under one branch cannot justify inclusion under a sibling that omits its subject, even when public mappings agree; using it there would violate the evidence property.
 
@@ -30,7 +30,7 @@
 
 **Recall (The missing-evidence property)** · `recall:oinv:missing` The defining property is (`inv:composition:missing`), adopted in (`dec:composition:missing-adoption`), across query and chain operations.
 
-**Explanation (Grounds of distinct outcomes)** · `expl:oinv:missing` Query outcomes and complete absence coverage are distinguished by (`judg:oracleanswers:outcomes`) and (`cond:oraclestore:absence`). Supply summaries and uncertain effects have the corresponding obligations in (`req:chainops:summary-answers`) and (`req:chainassets:honest-uncertainty`). Fresh aggregate accounting after cache loss keeps its separate meaning in (`dec:chainassets:fresh-start`); it supplies no assertion that earlier effects were absent.
+**Explanation (Grounds of distinct outcomes)** · `expl:oinv:missing` Query outcomes and complete absence coverage are distinguished by (`judg:oracleanswers:outcomes`) and (`cond:oraclestore:absence`). Supply summaries and uncertain effects have the corresponding obligations in (`req:chainops:summary-answers`) and (`req:chainassets:honest-uncertainty`). Fresh aggregate accounting after cache loss keeps its separate meaning in (`dec:chainassets:fresh-start`); it supplies no assertion that earlier effects were absent. The invariant defends (`prin:oprin:evidence-and-claims`), (`prin:oprin:history-and-reliance`) in the respects explained by (`arg:composition:missing-purpose`); that defence leaves these premises and limits unchanged.
 
 **Recall (The missing-frontier counterexample)** · `recall:oinv:missing-violation` The existing case (`cex:oraclesummary:missing`) drops a needed frontier while its token has pending keys. Reporting empty keys because all remaining records decode would manufacture absence from missing evidence.
 
@@ -40,7 +40,7 @@
 
 **Recall (The answer-ground property)** · `recall:oinv:grounds` The defining property is (`inv:oracleanswers:grounds`), adopted in (`dec:oracleanswers:grounds-adoption`), including retained comparisons and guarded stored answers.
 
-**Explanation (Grounds remain attached to their use)** · `expl:oinv:grounds` The keyed basis in (`pre:oracleanswers:basis`), the premise account in (`req:oraclepremise:reliance`) and the reliance place in (`rule:oraclegraph:reliance`) prevent a cache entry from becoming its own warrant. Lookup and delivery retain (`judg:oracleanswers:lookup`) and (`alg:oracleanswers:delivery`); concrete guard admission still belongs to (`open:composition:guard`).
+**Explanation (Grounds remain attached to their use)** · `expl:oinv:grounds` The keyed basis in (`pre:oracleanswers:basis`), the premise account in (`req:oraclepremise:reliance`) and the reliance place in (`rule:oraclegraph:reliance`) prevent a cache entry from becoming its own warrant. Lookup and delivery retain (`judg:oracleanswers:lookup`) and (`alg:oracleanswers:delivery`); concrete guard admission still belongs to (`open:composition:guard`). The invariant defends (`prin:oprin:evidence-and-claims`), (`prin:oprin:history-and-reliance`) in the respects explained by (`arg:oracleanswers:grounds-purpose`); that defence leaves these premises and limits unchanged.
 
 **Counterexample (A result with another request's basis)** · `cex:oinv:grounds` Two requests have different retained bases but happen to yield equal values. Constructing the answer to the second request with the first request's basis loses the actual ground of that answer and violates (`recall:oinv:grounds`); equal result bytes do not repair the association (`pre:oracleanswers:basis`).
 
@@ -50,7 +50,7 @@
 
 **Recall (The retained-history property)** · `recall:oinv:history` The defining property is (`inv:oraclestore:retained-history`), adopted in (`dec:oraclestore:retained-history-adoption`), for established versions and publication identities.
 
-**Explanation (Grounds of append-only meaning)** · `expl:oinv:history` Inheritance or replacement at a new movement preserves earlier and sibling versions by (`pf:oraclestore:history`) and (`proposal:oraclestore:versions`), with program deletion excluded by (`dec:oraclestore:no-deletion`). Physical loss, discarded memos, unestablished staging and stopped-scope reliance retain their separate limits (`cav:oraclestore:loss`), (`conv:oraclestore:work-records`), (`cav:oraclestore:stop-basis`).
+**Explanation (Grounds of append-only meaning)** · `expl:oinv:history` Inheritance or replacement at a new movement preserves earlier and sibling versions by (`pf:oraclestore:history`) and (`proposal:oraclestore:versions`), with program deletion excluded by (`dec:oraclestore:no-deletion`). Physical loss, discarded memos, unestablished staging and stopped-scope reliance retain their separate limits (`cav:oraclestore:loss`), (`conv:oraclestore:work-records`), (`cav:oraclestore:stop-basis`). The invariant defends (`prin:oprin:history-and-reliance`) in the respects explained by (`arg:oraclestore:history-purpose`); that defence leaves these premises and limits unchanged.
 
 **Counterexample (Replacing a sibling's established value)** · `cex:oinv:history` After establishing a token value on one branch, an implementation overwrites that row with a sibling branch's different value under the same retained identity. The earlier established value is no longer available as its own version; that violates (`recall:oinv:history`), even if the currently selected branch answers correctly (`proposal:oraclestore:versions`).
 
@@ -60,7 +60,7 @@
 
 **Recall (The deterministic-record property)** · `recall:oinv:records` The defining property is (`inv:oraclestore:same-records`), adopted in (`dec:oraclestore:same-records-adoption`), for equal scope and movement ancestry.
 
-**Explanation (Grounds of canonical meaning)** · `expl:oinv:records` The delta and ordinal recipes in (`def:oraclestore:delta`) and (`def:oraclestore:ordinal`) support (`prop:oraclestore:determinism`), proved in (`pf:oraclestore:determinism`). Canonicalizing final meaning rather than insertion history is the reason; different scopes, sibling ancestry, evidence transcripts and physical layouts are not equated, and recipe changes retain (`rule:composition:versions`).
+**Explanation (Grounds of canonical meaning)** · `expl:oinv:records` The delta and ordinal recipes in (`def:oraclestore:delta`) and (`def:oraclestore:ordinal`) support (`prop:oraclestore:determinism`), proved in (`pf:oraclestore:determinism`). Canonicalizing final meaning rather than insertion history is the reason; different scopes, sibling ancestry, evidence transcripts and physical layouts are not equated, and recipe changes retain (`rule:composition:versions`). The invariant defends (`prin:oprin:exact-subjects`), (`prin:oprin:evidence-and-claims`) in the respects explained by (`arg:oraclestore:records-purpose`); that defence leaves these premises and limits unchanged.
 
 **Recall (The physical-insertion counterexample)** · `recall:oinv:records-violation` The existing case (`cex:oraclestore:physical`) omits a sibling's logical KeySet association because the physical object was inserted earlier elsewhere. Letting that omission change the digest makes discovery order alter the answer.
 
@@ -70,7 +70,7 @@
 
 **Recall (The completion property)** · `recall:oinv:completion` The defining property is (`inv:oraclestore:complete-movements`), adopted in (`dec:oraclestore:complete-movements-adoption`), for exposing projected answers only through exact completion.
 
-**Explanation (Grounds of one visible extent)** · `expl:oinv:completion` Exact validation, one completion and its visibility boundary are (`req:oraclestore:exact`), (`proposal:oraclestore:completion`) and (`postc:oraclestore:visible`). Hiding partial writes relies on the consumer admission in (`open:composition:adapter`); uncertain completion follows (`proto:oraclestore:uncertain`). Neither a header alone nor a marker-error receipt becomes successful state (`cav:oraclestore:partial`), (`def:oracleanswers:error-receipt`).
+**Explanation (Grounds of one visible extent)** · `expl:oinv:completion` Exact validation, one completion and its visibility boundary are (`req:oraclestore:exact`), (`proposal:oraclestore:completion`) and (`postc:oraclestore:visible`). Hiding partial writes relies on the consumer admission in (`open:composition:adapter`); uncertain completion follows (`proto:oraclestore:uncertain`). Neither a header alone nor a marker-error receipt becomes successful state (`cav:oraclestore:partial`), (`def:oracleanswers:error-receipt`). The invariant defends (`prin:oprin:evidence-and-claims`), (`prin:oprin:exact-subjects`) in the respects explained by (`arg:oraclestore:completion-purpose`); that defence leaves these premises and limits unchanged.
 
 **Recall (The equal-count counterexample)** · `recall:oinv:completion-violation` The existing case (`cex:oraclestore:extent`) gives equal counts with different token associations and a late ordinal outside the completed extent. Counting alone cannot justify exposing either as the validated completed subject.
 
@@ -80,7 +80,7 @@
 
 **Recall (The exact-amount property)** · `recall:oinv:amounts` The defining property is (`inv:composition:exact-amounts`), adopted in (`dec:composition:exact-amounts-adoption`), across oracle totals, frame comparison and chain preparation.
 
-**Explanation (Grounds of asset-separated integers)** · `expl:oinv:amounts` Gross totals and per-asset planning retain (`def:oraclelaw:gross`), (`def:chainassets:plan`) and (`rule:chainops:aggregate-count`). Exact integer operations preserve that meaning; native quantity bounds in (`calc:chainassets:amounts`) do not become cumulative-gross bounds. Unrepresentable semantic values and failed required allocations keep the distinct outcomes in (`req:composition:limits`); neither admits approximate success.
+**Explanation (Grounds of asset-separated integers)** · `expl:oinv:amounts` Gross totals and per-asset planning retain (`def:oraclelaw:gross`), (`def:chainassets:plan`) and (`rule:chainops:aggregate-count`). Exact integer operations preserve that meaning; native quantity bounds in (`calc:chainassets:amounts`) do not become cumulative-gross bounds. Unrepresentable semantic values and failed required allocations keep the distinct outcomes in (`req:composition:limits`); neither admits approximate success. The invariant defends (`prin:oprin:evidence-and-claims`), (`prin:oprin:exact-subjects`) in the respects explained by (`arg:composition:amounts-purpose`); that defence leaves these premises and limits unchanged.
 
 **Counterexample (A different asset pays the balance)** · `cex:oinv:amounts` A preparation owes nine units of asset A but has nine units only of distinct asset B. Reporting the A column balanced by adding B's amount violates (`recall:oinv:amounts`), even though the untyped numerical totals agree (`def:chainassets:plan`).
 
@@ -90,7 +90,7 @@
 
 **Recall (The supplied-fold property)** · `recall:oinv:fold` The defining property is (`inv:oracleanswers:fold-state`), adopted in (`dec:oracleanswers:fold-state-adoption`), within validated supplied-value transitions.
 
-**Explanation (Grounds of a complete prefix state)** · `expl:oinv:fold` The independent state and complete transition are (`def:oracleanswers:state`) and (`def:oracleanswers:fold`), with the prefix argument in (`arg:oracledocs:prefix-state`) and atomic exposure in (`req:oracleanswers:atomic-fold`). Target totals and complete token lists retain distinct domains; document association remains a separate requirement at (`sig:opublish:association`).
+**Explanation (Grounds of a complete prefix state)** · `expl:oinv:fold` The independent state and complete transition are (`def:oracleanswers:state`) and (`def:oracleanswers:fold`), with the prefix argument in (`arg:oracledocs:prefix-state`) and atomic exposure in (`req:oracleanswers:atomic-fold`). Target totals and complete token lists retain distinct domains; document association remains a separate requirement at (`sig:opublish:association`). The invariant defends (`prin:oprin:evidence-and-claims`), (`prin:oprin:exact-subjects`) in the respects explained by (`arg:oracleanswers:fold-purpose`); that defence leaves these premises and limits unchanged.
 
 **Recall (The equal-union counterexample)** · `recall:oinv:fold-violation` The existing case (`cex:oracleanswers:grouping`) has different KeySet-name lists with equal word unions. Retaining only the union would lose a required whole-list replacement, even though membership queries happen to agree.
 
@@ -100,7 +100,7 @@
 
 **Recall (The Order property)** · `recall:oinv:order` The defining comparison is (`inv:oracleread:order`); its adoption is part of (`dec:oracleread:four-comparisons-adoption`).
 
-**Explanation (Grounds of the selected commitment)** · `expl:oinv:order` The reading compares supplied values rather than recalculating the consumer's epoch (`mot:oracleread:question`). Carried and proposed positions are distinct in (`def:oracleread:position`) and (`expl:oracleread:movements`); complete operands and an available position remain required (`recall:oracleread:operands`). Root calculation and consumer closure stay outside the comparison (`cav:oracleread:scope`).
+**Explanation (Grounds of the selected commitment)** · `expl:oinv:order` The reading compares supplied values rather than recalculating the consumer's epoch (`mot:oracleread:question`). Carried and proposed positions are distinct in (`def:oracleread:position`) and (`expl:oracleread:movements`); complete operands and an available position remain required (`recall:oracleread:operands`). Root calculation and consumer closure stay outside the comparison (`cav:oracleread:scope`). The invariant defends (`prin:oracleread:four-comparisons`), (`prin:oprin:evidence-and-claims`), (`prin:oprin:exact-subjects`) in the respects explained by (`arg:oracleread:order-purpose`); that defence leaves these premises and limits unchanged.
 
 **Recall (The wrong-position counterexample)** · `recall:oinv:order-violation` The existing case (`cex:oracleanswers:position`) substitutes entry i's word for the following carried word. Equal-looking wrapper validity cannot justify comparing that other commitment.
 
@@ -110,7 +110,7 @@
 
 **Recall (The Frame property)** · `recall:oinv:frame` The defining comparison is (`inv:oracleread:frame`); its adoption is part of (`dec:oracleread:four-comparisons-adoption`).
 
-**Explanation (Grounds of the exact supplied rows)** · `expl:oinv:frame` Gross meaning is fixed by (`def:oraclelaw:gross`); row association and completeness remain supplied obligations under (`recall:oracleread:operands`). The conditional amount-range argument (`arg:oracleread:amount-range`) is neither a closure premise nor permission to round or cap cumulative arithmetic.
+**Explanation (Grounds of the exact supplied rows)** · `expl:oinv:frame` Gross meaning is fixed by (`def:oraclelaw:gross`); row association and completeness remain supplied obligations under (`recall:oracleread:operands`). The conditional amount-range argument (`arg:oracleread:amount-range`) is neither a closure premise nor permission to round or cap cumulative arithmetic. The invariant defends (`prin:oracleread:four-comparisons`), (`prin:oprin:evidence-and-claims`) in the respects explained by (`arg:oracleread:frame-purpose`); that defence leaves these premises and limits unchanged.
 
 **Recall (Unequal rows and the limit of equal totals)** · `recall:oinv:frame-violation` The failing row in (`ex:oracleread:frame`) compares a written eight with a selected total of nine; reporting Holds for it would violate Frame. The existing counterexample (`cex:oracleread:aggregate`) separately excludes an inference from equal totals to equal burn identities; it is a limit of what a successful comparison establishes, not a reason to reject equal amounts.
 
@@ -120,7 +120,7 @@
 
 **Recall (The Authority property)** · `recall:oinv:authority` The defining comparison is (`inv:oracleread:authority`); its adoption is part of (`dec:oracleread:four-comparisons-adoption`).
 
-**Explanation (Grounds of membership in the selected key set)** · `expl:oinv:authority` The recorded author opening and selected window give the subjects in (`def:oracleread:opening`) and (`def:oraclelaw:keys`), using the operands of (`recall:oracleread:operands`). The interpretation limit is (`cav:oracleread:supplied-set`): a match among supplied opaque words is not a signature check or proof of complete key-document extraction.
+**Explanation (Grounds of membership in the selected key set)** · `expl:oinv:authority` The recorded author opening and selected window give the subjects in (`def:oracleread:opening`) and (`def:oraclelaw:keys`), using the operands of (`recall:oracleread:operands`). The interpretation limit is (`cav:oracleread:supplied-set`): a match among supplied opaque words is not a signature check or proof of complete key-document extraction. The invariant defends (`prin:oracleread:four-comparisons`), (`prin:oprin:evidence-and-claims`) in the respects explained by (`arg:oracleread:authority-purpose`); that defence leaves these premises and limits unchanged.
 
 **Recall (The substituted-author counterexample)** · `recall:oinv:authority-violation` The existing case (`cex:oracleread:author-binding`) supplies only another recognized token's word. Accepting it for the act's recorded author would test a different subject; the successful and failing word-set cases remain (`ex:oracleread:key`).
 
@@ -130,7 +130,7 @@
 
 **Recall (The Naming property)** · `recall:oinv:naming` The defining comparison is (`inv:oracleread:naming`); its adoption is part of (`dec:oracleread:four-comparisons-adoption`).
 
-**Explanation (Grounds of the supplied name relation)** · `expl:oinv:naming` The domain of recorded and new authors is supplied under (`recall:oracleread:operands`); openings have the meaning in (`def:oracleread:opening`). Injectivity is checked on those required names, not as proof of catalogue truth or continuity with another epoch (`cav:oracleread:scope`).
+**Explanation (Grounds of the supplied name relation)** · `expl:oinv:naming` The domain of recorded and new authors is supplied under (`recall:oracleread:operands`); openings have the meaning in (`def:oracleread:opening`). Injectivity is checked on those required names, not as proof of catalogue truth or continuity with another epoch (`cav:oracleread:scope`). The invariant defends (`prin:oracleread:four-comparisons`), (`prin:oprin:evidence-and-claims`), (`prin:oprin:exact-subjects`) in the respects explained by (`arg:oracleread:naming-purpose`); that defence leaves these premises and limits unchanged.
 
 **Counterexample (Two required authors alias one token)** · `cex:oinv:naming` With complete operands at an available position, distinct required author names x and y both open to the same recognized token. Reporting Naming as Holds merely because each opening is individually recognized violates (`recall:oinv:naming`); repeated acts by one author are not this case (`recall:oracleread:operands`).
 
@@ -140,7 +140,7 @@
 
 **Recall (The reconstruction property)** · `recall:oinv:stock` The defining property is (`inv:chainops:reconstructed-stock`), adopted in (`dec:chainops:reconstructed-stock-adoption`), for its named-block evidence and admitted descriptor basis.
 
-**Explanation (Grounds of reconstruction apart from the cache)** · `expl:oinv:stock` Reconstruction follows (`alg:chainops:rebuild`) and the presently usable purpose match in (`def:chaincap:match`), on the explicit profile of (`alg:chainops:begin`). Complete scan and opening evidence remain premises; partial evidence proves no absence (`cav:chainops:scan`), (`req:chainassets:public-openings`). Live reservations and remembered issuance totals retain the separate meanings in (`def:chainops:liquidity`) and (`def:chainops:asset-summary`).
+**Explanation (Grounds of reconstruction apart from the cache)** · `expl:oinv:stock` Reconstruction follows (`alg:chainops:rebuild`) and the presently usable purpose match in (`def:chaincap:match`), on the explicit profile of (`alg:chainops:begin`). Complete scan and opening evidence remain premises; partial evidence proves no absence (`cav:chainops:scan`), (`req:chainassets:public-openings`). Live reservations and remembered issuance totals retain the separate meanings in (`def:chainops:liquidity`) and (`def:chainops:asset-summary`). The invariant defends (`prin:devchain:no-cache-authority`), (`prin:oprin:evidence-and-claims`) in the respects explained by (`arg:chainops:reconstruction-purpose`); that defence leaves these premises and limits unchanged.
 
 **Counterexample (A cache erases reconstructed stock)** · `cex:oinv:stock` Two reconstructions have the same complete evidence, admitted descriptors and named block, including one controlled unspent fee-asset output. One omits the output solely because its faucet supply cache is empty while the other reports it. That cache-dependent stock difference violates (`recall:oinv:stock`); a different reservation or unavailable opening is a different question (`alg:chainops:rebuild`).
 
@@ -150,7 +150,7 @@
 
 **Recall (The fixed-point property)** · `recall:oinv:fixed-point` The defining property is (`inv:lineagecontract:fixed-internal-point`), adopted in (`dec:lineagecontract:fixed-internal-point-adoption`), for the internal point used by the lineage program.
 
-**Explanation (Grounds of the fixed definition)** · `expl:oinv:fixed-point` The derivation is defined by (`def:lineagecontract:internal`) and argued in (`arg:lineagecontract:fixed-internal-point`), with source correspondence and its limits in (`obs:lineagecontract:correspondence`). Neither the lift nor adoption establishes absence of a usable key-path secret, an enforcement warrant or native transaction validity (`cav:lineagecontract:warrant`).
+**Explanation (Grounds of the fixed definition)** · `expl:oinv:fixed-point` The derivation is defined by (`def:lineagecontract:internal`) and argued in (`arg:lineagecontract:fixed-internal-point`), with source correspondence and its limits in (`obs:lineagecontract:correspondence`). Neither the lift nor adoption establishes absence of a usable key-path secret, an enforcement warrant or native transaction validity (`cav:lineagecontract:warrant`). The invariant defends (`prin:oprin:exact-subjects`) in the respects explained by (`arg:lineagecontract:preservation-purpose`); that defence leaves these premises and limits unchanged.
 
 **Counterexample (The other lift of the same coordinate)** · `cex:oinv:fixed-point` An implementation retains the specified x coordinate but chooses its odd-y lift as the internal point. Equal x bytes alone then conceal a different point and violate (`recall:oinv:fixed-point`); this is not the possibly different parity of the later tweaked output key (`def:lineagecontract:internal`), (`verif:lccalc:assertions`).
 
